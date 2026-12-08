@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { chapter } from '../content/plants-food';
+import { chapterList, chapters, DEFAULT_CHAPTER } from '../content/index';
 import { db, DEFAULT_WPM, forgetProfile, getModel, pruneEvents, type ModelRow, type Profile } from './db';
-import type { Lang } from './types';
+import type { Chapter, Lang } from './types';
 import { useLive, useOnline } from './hooks';
 import { startSync, flush } from './sync';
 import { t, tl } from './i18n';
@@ -13,6 +13,24 @@ const Teacher = lazy(() => import('./teacher/Teacher'));
 
 const ACTIVE_KEY = 'samjho.activeProfile';
 const DEMO_KEY = 'samjho.demo';
+const CHAPTER_KEY = 'samjho.chapter';
+const SCALE_KEY = 'samjho.textScale';
+const SCALES = [1, 1.15, 1.3];
+
+/** Text size: scales the root font, so every rem-based size in the app grows with it. */
+const applyScale = (s: number) => {
+  document.documentElement.style.fontSize = `${s * 100}%`;
+};
+
+function initialChapter(): string {
+  const fromLink = new URLSearchParams(location.search).get('chapter');
+  if (fromLink && chapters[fromLink]) {
+    localStorage.setItem(CHAPTER_KEY, fromLink);
+    return fromLink;
+  }
+  const saved = localStorage.getItem(CHAPTER_KEY);
+  return saved && chapters[saved] ? saved : DEFAULT_CHAPTER;
+}
 
 export const uuid = () =>
   globalThis.crypto?.randomUUID?.() ??
@@ -36,7 +54,7 @@ export default function App() {
   if (hash.startsWith('#/teacher'))
     return (
       <Suspense fallback={<div className="p-6">Loading…</div>}>
-        <Teacher chapter={chapter} />
+        <Teacher chapters={chapterList} />
       </Suspense>
     );
   return <StudentApp />;
@@ -46,12 +64,25 @@ function StudentApp() {
   const [activeId, setActiveId] = useState<string | null>(() => localStorage.getItem(ACTIVE_KEY));
   const profiles = useLive(() => db.profiles.toArray(), [], null as Profile[] | null);
   const [settings, setSettings] = useState<Settings>(() => ({ demo: localStorage.getItem(DEMO_KEY) === '1' }));
-  const [panel, setPanel] = useState<null | 'menu' | 'privacy' | 'model' | 'add'>(null);
+  const [panel, setPanel] = useState<null | 'menu' | 'privacy' | 'model' | 'add' | 'chapters'>(null);
+  const [chapterId, setChapterId] = useState(initialChapter);
+  const [scale, setScale] = useState(() => Number(localStorage.getItem(SCALE_KEY)) || 1);
+  const chapter = chapters[chapterId];
 
   useEffect(() => {
-    startSync(chapter.id);
+    startSync(chapterList.map((c) => c.id));
     void pruneEvents();
   }, []);
+  useEffect(() => {
+    applyScale(scale);
+    return () => applyScale(1); // the teacher view keeps the normal size
+  }, [scale]);
+
+  const pickChapter = (id: string) => {
+    localStorage.setItem(CHAPTER_KEY, id);
+    setChapterId(id);
+    setPanel(null);
+  };
 
   if (profiles === null) return null;
   const profile = profiles.find((p) => p.id === activeId) ?? null;
@@ -81,9 +112,9 @@ function StudentApp() {
         <div className="mx-auto flex max-w-xl items-center gap-2 px-4 py-2">
           <div className="min-w-0 flex-1">
             <div className="text-lg font-extrabold text-leaf-800">Samjho</div>
-            <div className="truncate text-xs text-stone-500">
-              {profile.nickname} · {tl(chapter.title, lang)}
-            </div>
+            <button className="block max-w-full truncate text-left text-xs text-stone-500 underline decoration-dotted" onClick={() => setPanel('chapters')}>
+              {profile.nickname} · {tl(chapter.title, lang)} ▾
+            </button>
           </div>
           <SyncBadge lang={lang} />
           <button
@@ -100,7 +131,7 @@ function StudentApp() {
         <OfflineBanner lang={lang} />
       </header>
 
-      <Reader key={profile.id} profile={profile} chapter={chapter} settings={settings} />
+      <Reader key={`${profile.id}:${chapter.id}`} profile={profile} chapter={chapter} settings={settings} />
 
       {panel === 'menu' && (
         <Sheet>
@@ -118,6 +149,29 @@ function StudentApp() {
           </div>
           <hr className="my-4 border-stone-200" />
           <div className="grid gap-2">
+            <Button variant="ghost" onClick={() => setPanel('chapters')}>
+              📚 {t('changeChapter', lang)}
+            </Button>
+            <div className="flex min-h-12 items-center justify-between gap-2 rounded-xl border border-stone-300 bg-white px-4">
+              <span>{t('textSize', lang)}</span>
+              <div className="flex gap-1">
+                {SCALES.map((s2, i) => (
+                  <button
+                    key={s2}
+                    aria-label={`${t('textSize', lang)} ${i + 1}`}
+                    aria-pressed={scale === s2}
+                    className={`h-10 w-10 rounded-lg font-bold ${scale === s2 ? 'bg-leaf-700 text-white' : 'bg-stone-100 text-stone-700'}`}
+                    style={{ fontSize: `${0.85 + i * 0.2}rem` }}
+                    onClick={() => {
+                      localStorage.setItem(SCALE_KEY, String(s2));
+                      setScale(s2);
+                    }}
+                  >
+                    A
+                  </button>
+                ))}
+              </div>
+            </div>
             <Button variant="ghost" onClick={() => setPanel('model')}>
               🧠 {t('myModel', lang)}
             </Button>
@@ -148,9 +202,50 @@ function StudentApp() {
         </Sheet>
       )}
 
+      {panel === 'chapters' && <ChapterPicker profile={profile} current={chapter.id} onPick={pickChapter} onClose={() => setPanel(null)} />}
       {panel === 'model' && <ModelView profile={profile} demo={settings.demo} onClose={() => setPanel(null)} />}
       {panel === 'privacy' && <Privacy profile={profile} onClose={() => setPanel(null)} onForgotten={() => choose(null)} />}
     </div>
+  );
+}
+
+function ChapterPicker({ profile, current, onPick, onClose }: { profile: Profile; current: string; onPick: (id: string) => void; onClose: () => void }) {
+  const lang = profile.lang;
+  const done = useLive(
+    async () => {
+      const rows = await db.progress.where('profileId').equals(profile.id).toArray();
+      const out: Record<string, number> = {};
+      for (const r of rows) if (r.done) out[r.chapterId] = (out[r.chapterId] ?? 0) + 1;
+      return out;
+    },
+    [profile.id],
+    {} as Record<string, number>,
+  );
+  return (
+    <Sheet>
+      <h3 className="text-xl font-bold">📚 {t('chapters', lang)}</h3>
+      <div className="mt-3 grid gap-2">
+        {chapterList.map((c: Chapter) => (
+          <button
+            key={c.id}
+            onClick={() => onPick(c.id)}
+            className={`rounded-xl border-2 p-4 text-left ${c.id === current ? 'border-leaf-600 bg-leaf-50' : 'border-stone-200 bg-white'}`}
+          >
+            <p className="text-xs font-semibold tracking-wide text-stone-500 uppercase">
+              {c.subject === 'Maths' ? '➗ ' : '🌿 '}
+              {c.subject} · Grade {c.grade}
+            </p>
+            <p className="mt-0.5 text-lg font-bold">{tl(c.title, lang)}</p>
+            <p className="text-sm text-stone-600">
+              {done[c.id] ?? 0}/{c.paras.length} {t('done', lang)}
+            </p>
+          </button>
+        ))}
+      </div>
+      <Button className="mt-4 w-full" variant="ghost" onClick={onClose}>
+        {t('close', lang)}
+      </Button>
+    </Sheet>
   );
 }
 

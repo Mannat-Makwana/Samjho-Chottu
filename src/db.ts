@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie';
 import type { Chip, LadderStep, Lang, ParaStat, ReviewMap, TriggerKind } from './types';
+import type { BestHelp } from './aggregate';
 import { PRIOR, type Weights } from './engine/model';
 
 export type Profile = {
@@ -30,7 +31,7 @@ export type ModelRow = {
 };
 
 export type ProgressRow = {
-  key: string; // `${profileId}:${paraId}`
+  key: string; // `${profileId}:${chapterId}:${paraId}`
   profileId: string;
   chapterId: string;
   paraId: string;
@@ -68,6 +69,26 @@ db.version(1).stores({
   meta: 'key',
 });
 
+// v2: more than one chapter, so paragraph ids (p1, p2…) repeat. Progress, reading position and the review map
+// become per chapter. Everything stored before v2 belongs to the Science chapter.
+db.version(2)
+  .stores({ progress: 'key, profileId, chapterId' })
+  .upgrade(async (tx) => {
+    const progress = tx.table('progress');
+    const rows = (await progress.toArray()) as ProgressRow[];
+    await progress.clear();
+    await progress.bulkPut(rows.map((r) => ({ ...r, key: progressKey(r.profileId, r.chapterId, r.paraId) })));
+    const meta = tx.table('meta');
+    for (const m of (await meta.toArray()) as MetaRow[]) {
+      if (m.key === 'review') await meta.put({ key: 'review:plants-food', value: m.value });
+      else if (/^pos:[^:]+$/.test(m.key)) await meta.put({ key: `${m.key}:plants-food`, value: m.value });
+      else continue;
+      await meta.delete(m.key);
+    }
+  });
+
+export const progressKey = (profileId: string, chapterId: string, paraId: string) => `${profileId}:${chapterId}:${paraId}`;
+
 export const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD in local time
 
 export const DEFAULT_WPM = 80; // preset for Grade 7 second-language readers. Simulated, not measured.
@@ -91,9 +112,8 @@ export async function getMeta<T>(key: string, fallback: T): Promise<T> {
 }
 export const setMeta = (key: string, value: unknown) => db.meta.put({ key, value });
 
-export async function getReviewMap(): Promise<ReviewMap> {
-  return getMeta<ReviewMap>('review', {});
-}
+export const getReviewMap = (chapterId: string) => getMeta<ReviewMap>(`review:${chapterId}`, {});
+export const getBestHelp = (chapterId: string, classCode: string) => getMeta<BestHelp>(`best:${chapterId}:${classCode}`, {});
 
 export async function forgetProfile(profileId: string) {
   await db.transaction('rw', [db.profiles, db.events, db.models, db.progress, db.outbox], async () => {

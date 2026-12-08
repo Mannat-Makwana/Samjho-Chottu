@@ -1,5 +1,6 @@
 import { db, setMeta, type ProgressRow, type Profile } from './db';
 import type { ActiveBucket, ParaStat, ReviewMap } from './types';
+import type { BestHelp } from './aggregate';
 
 // Outbox → /api/sync. Only per-paragraph daily summaries leave the phone; raw events never do.
 
@@ -88,30 +89,38 @@ async function retryAll() {
   void flush();
 }
 
-export async function refreshReview(chapterId: string): Promise<void> {
+/** Fetch teacher reviews and class-ranked help for every chapter, for each class that has a reader on this phone. */
+export async function refreshPacks(chapterIds: string[]): Promise<void> {
   if (!navigator.onLine) return;
-  try {
-    const res = await fetch(`/api/pack?chapter=${encodeURIComponent(chapterId)}`);
-    if (!res.ok) return;
-    const { review } = (await res.json()) as { review: ReviewMap };
-    await setMeta('review', review);
-  } catch {
-    /* offline or server down: keep the cached review map */
+  const classes = [...new Set((await db.profiles.toArray()).map((p) => p.classCode))];
+  for (const chapterId of chapterIds) {
+    for (const code of classes.length ? classes : [null]) {
+      try {
+        const q = `chapter=${encodeURIComponent(chapterId)}${code ? `&class=${encodeURIComponent(code)}` : ''}`;
+        const res = await fetch(`/api/pack?${q}`);
+        if (!res.ok) continue;
+        const { review, best } = (await res.json()) as { review: ReviewMap; best?: BestHelp };
+        await setMeta(`review:${chapterId}`, review);
+        if (code && best) await setMeta(`best:${chapterId}:${code}`, best);
+      } catch {
+        /* offline or server down: keep the cached copies */
+      }
+    }
   }
 }
 
 let started = false;
-export function startSync(chapterId: string) {
+export function startSync(chapterIds: string[]) {
   if (started) return;
   started = true;
   window.addEventListener('online', () => {
     void retryAll();
-    void refreshReview(chapterId);
+    void refreshPacks(chapterIds);
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') void flush();
   });
   setInterval(() => void flush(), 30_000);
   void flush();
-  void refreshReview(chapterId);
+  void refreshPacks(chapterIds);
 }

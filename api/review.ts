@@ -1,10 +1,10 @@
 import { getStore } from './_lib/store.js';
-import { bad, json, readJson, requireTeacher, validChapter } from './_lib/http.js';
-import { chapters } from '../content/plants-food.js';
+import { bad, json, readJson, requireTeacher, validChapter, safe } from './_lib/http.js';
+import { chapters } from '../content/index.js';
 import { ITEM_KINDS, type ItemKind, type ReviewEntry } from '../src/types.js';
 
 // POST { chapter, paraId, kind, status, body? } (teacher) → { review }
-export async function POST(req: Request) {
+export const POST = safe(async (req: Request) => {
   const denied = requireTeacher(req);
   if (denied) return denied;
   const b = await readJson<{ chapter?: unknown; paraId?: unknown; kind?: unknown; status?: unknown; body?: { en?: unknown; hi?: unknown } }>(req);
@@ -29,4 +29,4 @@ export async function POST(req: Request) {
   }
   await store.setReview(chapter.id, key, entry);
   return json({ review: await store.getReview(chapter.id) });
-}
+});

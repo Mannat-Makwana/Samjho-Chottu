@@ -60,6 +60,13 @@ const S = {
   myModel: { en: 'How Samjho learns me', hi: 'Samjho मुझे कैसे समझता है' },
   close: { en: 'Close', hi: 'बंद करो' },
   simulatedBaseline: { en: 'Usual pace: simulated preset', hi: 'सामान्य रफ़्तार: अनुमानित' },
+  chipStep: { en: 'I didn’t get this step', hi: 'यह स्टेप समझ नहीं आया' },
+  helpedMost: { en: 'Helped most classmates here', hi: 'यहाँ ज़्यादातर साथियों के काम आया' },
+  textSize: { en: 'Text size', hi: 'अक्षरों का आकार' },
+  problem: { en: 'Problem', hi: 'सवाल' },
+  chapters: { en: 'Chapters', hi: 'अध्याय' },
+  changeChapter: { en: 'Change chapter', hi: 'अध्याय बदलो' },
+  done: { en: 'done', hi: 'पूरे' },
 } satisfies Record<string, L>;
 
 export type StringKey = keyof typeof S;

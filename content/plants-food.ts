@@ -570,4 +570,3 @@ export const chapter: Chapter = {
   ],
 };
 
-export const chapters: Record<string, Chapter> = { [chapter.id]: chapter };

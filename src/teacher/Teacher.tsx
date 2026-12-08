@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Chapter, ItemKind, L, ParaStat, ReviewMap, StudentRow } from '../types';
 import { ITEM_KINDS } from '../types';
-import { aggregate, HELP_LABEL, type ParaAgg } from '../aggregate';
+import { aggregate, HELP_LABEL, pilotMeasures, type ParaAgg } from '../aggregate';
 import { Button, Card } from '../components/ui';
 
 type Auth = { code: string; key: string };
@@ -9,6 +9,8 @@ type ClassData = { students: StudentRow[]; stats: ParaStat[]; store: string; eph
 type Plan = { title: string; minutes: number; materials: string[]; steps: string[]; checkQuestion: string };
 
 const AUTH_KEY = 'samjho.teacher';
+const CHAPTER_KEY = 'samjho.teacherChapter';
+const PLANS_KEY = 'samjho.plans';
 
 async function api<T>(auth: Auth, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -21,7 +23,9 @@ async function api<T>(auth: Auth, path: string, body?: unknown): Promise<T> {
   return data as T;
 }
 
-export default function Teacher({ chapter }: { chapter: Chapter }) {
+export default function Teacher({ chapters }: { chapters: Chapter[] }) {
+  const [chapterId, setChapterId] = useState(() => localStorage.getItem(CHAPTER_KEY) ?? chapters[0].id);
+  const chapter = chapters.find((c) => c.id === chapterId) ?? chapters[0];
   const [auth, setAuth] = useState<Auth | null>(() => {
     const s = sessionStorage.getItem(AUTH_KEY);
     return s ? (JSON.parse(s) as Auth) : null;
@@ -44,8 +48,23 @@ export default function Teacher({ chapter }: { chapter: Chapter }) {
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-4 py-3">
           <div className="flex-1">
             <div className="text-lg font-extrabold text-leaf-800">Samjho · Teacher</div>
-            <div className="text-xs text-stone-500">
-              Class {auth.code} · {chapter.title.en}
+            <div className="flex items-center gap-1 text-xs text-stone-500">
+              Class {auth.code} ·
+              <select
+                aria-label="Chapter"
+                className="rounded border border-stone-300 bg-white px-1 py-0.5 text-xs text-stone-800"
+                value={chapter.id}
+                onChange={(e) => {
+                  localStorage.setItem(CHAPTER_KEY, e.target.value);
+                  setChapterId(e.target.value);
+                }}
+              >
+                {chapters.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.subject}: {c.title.en}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
           <nav className="flex gap-1 rounded-xl bg-stone-100 p-1 text-sm">
@@ -70,9 +89,9 @@ export default function Teacher({ chapter }: { chapter: Chapter }) {
         </div>
       </header>
       <main className="mx-auto max-w-5xl p-4">
-        {tab === 'class' && <ClassView auth={auth} chapter={chapter} />}
-        {tab === 'review' && <ReviewView auth={auth} chapter={chapter} />}
-        {tab === 'share' && <ShareView code={auth.code} />}
+        {tab === 'class' && <ClassView key={chapter.id} auth={auth} chapter={chapter} />}
+        {tab === 'review' && <ReviewView key={chapter.id} auth={auth} chapter={chapter} />}
+        {tab === 'share' && <ShareView code={auth.code} chapter={chapter} />}
       </main>
     </div>
   );
@@ -125,10 +144,13 @@ function Login({ onLogin }: { onLogin: (a: Auth) => void }) {
 }
 
 function ClassView({ auth, chapter }: { auth: Auth; chapter: Chapter }) {
-  const [data, setData] = useState<ClassData | null>(null);
+  const cacheKey = `samjho.class.${auth.code}`;
+  const [data, setData] = useState<ClassData | null>(() => {
+    const cached = localStorage.getItem(cacheKey);
+    return cached ? (JSON.parse(cached) as ClassData) : null;
+  });
   const [err, setErr] = useState('');
   const [sel, setSel] = useState<string | null>(null);
-  const cacheKey = `samjho.class.${auth.code}`;
 
   const load = async () => {
     setErr('');
@@ -280,7 +302,70 @@ function ClassView({ auth, chapter }: { auth: Auth; chapter: Chapter }) {
           )}
         </Card>
       )}
+
+      {data && <PilotCard chapter={chapter} data={data} />}
     </div>
+  );
+}
+
+const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '–');
+
+/** What the pilot should watch, from real students only. Sample data never counts here. */
+function PilotCard({ chapter, data }: { chapter: Chapter; data: ClassData }) {
+  const m = pilotMeasures(chapter.id, data.students, data.stats);
+  const tiles = [
+    { big: pct(m.busy, m.chipAnswers), sub: `${m.busy} of ${m.chipAnswers}`, label: 'False alarms: said “I was busy” when the app checked in', note: 'Lower is better' },
+    { big: String(m.askedFirst), sub: 'times', label: 'Missed: asked for help before the app noticed', note: 'Lower is better' },
+    { big: pct(m.workedThrough, m.helpedCases), sub: `${m.workedThrough} of ${m.helpedCases}`, label: 'Worked through: help or the quick check cleared it up', note: 'Higher is better' },
+    { big: pct(m.qcRight, m.qcAsked), sub: `${m.qcRight} of ${m.qcAsked}`, label: 'Quick checks answered right', note: '' },
+  ];
+
+  const download = () => {
+    const real = new Set(data.students.filter((s) => !s.simulated).map((s) => s.id));
+    const rows = data.stats.filter((r) => r.chapterId === chapter.id && !r.simulated && real.has(r.studentId));
+    const head = ['student', 'day', 'chapter', 'part', 'visits', 'active_time', 'app_checked_in', 'trigger', 'chip', 'quick_check_right', 'wrong_idea', 'helped_by'];
+    const lines = rows.map((r) =>
+      [r.studentId.slice(0, 8), r.day, r.chapterId, r.paraId, r.visits, r.activeBucket, r.triggered, r.triggerKind ?? '', r.chip ?? '', r.qcCorrect ?? '', r.mis ?? '', r.resolvedBy ?? ''].join(','),
+    );
+    const blob = new Blob([[head.join(','), ...lines].join('\n')], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `samjho-${chapter.id}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  return (
+    <Card>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-bold">Pilot measures</h2>
+        <span className="text-xs text-stone-500">
+          Real students only · {m.students} students · {m.partsRead} parts read
+        </span>
+      </div>
+      {m.students === 0 ? (
+        <p className="mt-2 text-sm text-stone-600">No real students yet. Sample (simulated) students are never counted here.</p>
+      ) : (
+        <>
+          <div className="mt-3 grid gap-3 sm:grid-cols-4">
+            {tiles.map((t) => (
+              <div key={t.label} className="rounded-xl bg-stone-50 p-3">
+                <div className="text-2xl font-bold tabular-nums">{t.big}</div>
+                <div className="text-xs text-stone-500 tabular-nums">{t.sub}</div>
+                <div className="mt-1 text-sm">{t.label}</div>
+                {t.note && <div className="text-xs text-stone-500">{t.note}</div>}
+              </div>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-stone-500">
+            The app checked in by itself {m.checkIns} times. If false alarms stay above about 1 in 3, the starting threshold is too eager for this class.
+          </p>
+          <button className="mt-2 text-sm text-leaf-800 underline" onClick={download}>
+            Download this data (CSV, no names)
+          </button>
+        </>
+      )}
+    </Card>
   );
 }
 
@@ -289,6 +374,12 @@ function ParaDetail({ auth, chapter, agg }: { auth: Auth; chapter: Chapter; agg:
   const [plan, setPlan] = useState<{ plan: Plan; source: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [saved, setSaved] = useState<SavedPlan[]>(() => loadPlans());
+  const mine = saved.filter((x) => x.code === auth.code && x.chapterId === chapter.id && x.paraId === para.id);
+  const savePlans = (next: SavedPlan[]) => {
+    localStorage.setItem(PLANS_KEY, JSON.stringify(next));
+    setSaved(next);
+  };
   const misList = Object.entries(agg.mis).sort((a, b) => b[1] - a[1]);
   const helpList = (Object.entries(agg.resolved) as [keyof typeof HELP_LABEL, number][]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
 
@@ -376,10 +467,54 @@ function ParaDetail({ auth, chapter, agg }: { auth: Auth; chapter: Chapter; agg:
               ? 'Written by Gemini from anonymous class counts and the reviewed help text. No student names were sent.'
               : 'Built from a fixed template (no Gemini key set on the server).'}
           </p>
+          <Button
+            variant="soft"
+            className="mt-2 min-h-9 w-full py-1 text-sm"
+            disabled={mine.some((x) => x.plan.title === plan.plan.title && x.plan.steps.join() === plan.plan.steps.join())}
+            onClick={() => savePlans([{ code: auth.code, chapterId: chapter.id, paraId: para.id, plan: plan.plan, savedAt: Date.now() }, ...saved].slice(0, 50))}
+          >
+            📌 Save for class
+          </Button>
+        </div>
+      )}
+      {mine.length > 0 && (
+        <div className="mt-3">
+          <p className="text-sm font-semibold">Saved plans for this part</p>
+          <ul className="mt-1 space-y-2">
+            {mine.map((x) => (
+              <li key={x.savedAt} className="rounded-xl border border-stone-200 p-2 text-sm">
+                <details>
+                  <summary className="cursor-pointer font-medium">
+                    {x.plan.title} <span className="text-xs text-stone-500">· {new Date(x.savedAt).toLocaleDateString()}</span>
+                  </summary>
+                  <ol className="mt-1 list-decimal space-y-1 pl-5">
+                    {x.plan.steps.map((st, i) => (
+                      <li key={i}>{st}</li>
+                    ))}
+                  </ol>
+                  <p className="mt-1">
+                    <b>Check:</b> {x.plan.checkQuestion}
+                  </p>
+                  <button className="mt-1 text-xs text-red-700 underline" onClick={() => savePlans(saved.filter((y) => y.savedAt !== x.savedAt))}>
+                    Delete
+                  </button>
+                </details>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </Card>
   );
+}
+
+type SavedPlan = { code: string; chapterId: string; paraId: string; plan: Plan; savedAt: number };
+function loadPlans(): SavedPlan[] {
+  try {
+    return JSON.parse(localStorage.getItem(PLANS_KEY) ?? '[]') as SavedPlan[];
+  } catch {
+    return [];
+  }
 }
 
 const KIND_LABEL: Record<ItemKind, string> = { hint: 'Hint', simple: 'Simpler explanation', example: 'Real-life example', qc: 'Quick-check questions', practice: 'Practice question' };
@@ -391,9 +526,12 @@ function ReviewView({ auth, chapter }: { auth: Auth; chapter: Chapter }) {
 
   useEffect(() => {
     fetch(`/api/pack?chapter=${chapter.id}`)
-      .then((r) => r.json())
-      .then((d: { review: ReviewMap }) => setReview(d.review))
-      .catch(() => setErr('Could not load review state'));
+      .then(async (r) => {
+        const d = (await r.json().catch(() => ({}))) as { review?: ReviewMap; error?: string };
+        if (!r.ok || !d.review) throw new Error(d.error ?? `HTTP ${r.status}`);
+        setReview(d.review);
+      })
+      .catch((e: unknown) => setErr(`Could not load review state: ${e instanceof Error ? e.message : 'failed'}`));
   }, [chapter.id]);
 
   const set = async (paraId: string, kind: ItemKind, status: 'approved' | 'rejected' | 'draft', body?: L) => {
@@ -566,12 +704,15 @@ function ReviewItem({
   );
 }
 
-function ShareView({ code }: { code: string }) {
-  const link = `${location.origin}/?class=${encodeURIComponent(code)}`;
+function ShareView({ code, chapter }: { code: string; chapter: Chapter }) {
+  const link = `${location.origin}/?class=${encodeURIComponent(code)}&chapter=${encodeURIComponent(chapter.id)}`;
   const [copied, setCopied] = useState(false);
   return (
     <Card>
       <h2 className="font-bold">Give this link to your students</h2>
+      <p className="text-sm text-stone-500">
+        Opens {chapter.subject}: {chapter.title.en}. Students can switch chapters any time from the top of the screen.
+      </p>
       <p className="mt-1 text-sm text-stone-600">
         They open it once on any Android phone, type a nickname, and the class code fills in by itself. After the first visit it works without internet. On Chrome,
         “Add to Home screen” installs it like an app.
@@ -593,7 +734,7 @@ function ShareView({ code }: { code: string }) {
       </div>
       <a
         className="mt-3 inline-block text-sm text-leaf-800 underline"
-        href={`https://wa.me/?text=${encodeURIComponent(`Open this on your phone to read the science chapter with Samjho: ${link}`)}`}
+        href={`https://wa.me/?text=${encodeURIComponent(`Open this on your phone to study “${chapter.title.en}” with Samjho: ${link}`)}`}
         target="_blank"
         rel="noreferrer"
       >

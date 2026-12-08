@@ -110,3 +110,56 @@ export const HELP_LABEL: Record<LadderStep | 'qc', string> = {
   practice: 'a practice question',
   qc: 're-reading (got the check right)',
 };
+
+// ---------- class-ranked help ("what helped most classmates here")
+
+export type BestHelp = Record<string, { step: LadderStep; n: number; of: number }>;
+
+/** Per part, the help step that most often resolved confusion for this class. Needs ≥3 resolutions, ≥2 for the winner. */
+export function bestHelp(chapter: Chapter, students: StudentRow[], stats: ParaStat[]): BestHelp {
+  const out: BestHelp = {};
+  for (const p of aggregate(chapter, students, stats).paras) {
+    const { qc: _qc, ...help } = p.resolved;
+    const of = Object.values(help).reduce((a, b) => a + b, 0);
+    if (p.topHelp && of >= 3 && help[p.topHelp] >= 2) out[p.paraId] = { step: p.topHelp, n: help[p.topHelp], of };
+  }
+  return out;
+}
+
+// ---------- pilot measures (real students only)
+
+export type PilotMeasures = {
+  students: number;
+  partsRead: number;
+  checkIns: number; // the app checked in by itself (slow reading or skimming)
+  chipAnswers: number; // check-ins after slow reading that got a chip answer
+  busy: number; // of those, "I was busy": the false-alarm signal
+  askedFirst: number; // child tapped Help before the app noticed: missed struggle
+  helpedCases: number; // check-ins or help requests where the child wasn't busy
+  workedThrough: number; // of those, a help step or the quick check resolved it
+  qcAsked: number;
+  qcRight: number;
+};
+
+export function pilotMeasures(chapterId: string, students: StudentRow[], stats: ParaStat[]): PilotMeasures {
+  const real = new Set(students.filter((s) => !s.simulated).map((s) => s.id));
+  const rows = stats.filter((s) => s.chapterId === chapterId && !s.simulated && real.has(s.studentId));
+  const m: PilotMeasures = { students: new Set(rows.map((r) => r.studentId)).size, partsRead: rows.length, checkIns: 0, chipAnswers: 0, busy: 0, askedFirst: 0, helpedCases: 0, workedThrough: 0, qcAsked: 0, qcRight: 0 };
+  for (const r of rows) {
+    if (r.triggered && (r.triggerKind === 'slow' || r.triggerKind === 'skim')) m.checkIns++;
+    if (r.triggerKind === 'slow' && r.chip) {
+      m.chipAnswers++;
+      if (r.chip === 'busy') m.busy++;
+    }
+    if (r.triggerKind === 'help') m.askedFirst++;
+    if (r.triggered && r.chip !== 'busy') {
+      m.helpedCases++;
+      if (r.resolvedBy) m.workedThrough++;
+    }
+    if (r.qcCorrect !== null) {
+      m.qcAsked++;
+      if (r.qcCorrect) m.qcRight++;
+    }
+  }
+  return m;
+}

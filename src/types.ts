@@ -18,6 +18,9 @@ export type Para = {
   example: L;
   qc: Question[];
   practice: Question;
+  /** Maths worked examples only: the problem, and the working so far. The last line is this step. */
+  problem?: L;
+  work?: (string | L)[];
 };
 
 export type Chapter = {

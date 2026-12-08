@@ -1,9 +1,9 @@
 import { getStore } from './_lib/store.js';
-import { bad, cleanStat, CLASS_RE, json, readJson, validId } from './_lib/http.js';
+import { bad, cleanStat, CLASS_RE, json, readJson, validId, safe } from './_lib/http.js';
 
 // POST { student: {id, nickname, classCode}, records: ParaStat[] } → { accepted: string[] }
 // Upserts by deterministic id, so retries and duplicates are harmless.
-export async function POST(req: Request) {
+export const POST = safe(async (req: Request) => {
   const body = await readJson<{ student?: { id?: unknown; nickname?: unknown; classCode?: unknown }; records?: unknown[] }>(req);
   if (!body?.student || !Array.isArray(body.records)) return bad('bad body');
   const { id, nickname, classCode } = body.student;
@@ -18,4 +18,4 @@ export async function POST(req: Request) {
   await store.upsertStudent({ id, classCode, nickname: nick, simulated: false });
   await store.upsertStats(clean);
   return json({ accepted: clean.map((r) => r.id) });
-}
+});

@@ -2,7 +2,7 @@
 
 > **ChatGPT waits for a child to ask. Samjho notices when they can't.** It helps with teacher-approved lessons even with zero signal, and tells the teacher what to reteach tomorrow.
 
-Built for BUILD 4 ALL 2026. Grade 7 Science, "How Plants Make Their Food", in English and Hindi. It's an installable web app (PWA) that works offline on low-end Android phones.
+Built for BUILD 4 ALL 2026. Two Grade 7 chapters in English and Hindi: Science, "How Plants Make Their Food", and Maths, "Simple Equations". It's an installable web app (PWA) that works offline on low-end Android phones.
 
 ## What it does
 
@@ -15,14 +15,18 @@ Built for BUILD 4 ALL 2026. Grade 7 Science, "How Plants Make Their Food", in En
 6. **The model learns this child.** Every tap and answer is a training label ("busy" = not stuck), and one SGD step updates the weights on the phone. "Why did the app pause?" shows the reasons in plain words, and "How Samjho learns me" shows the weights moving.
 7. Brave Reader: the app praises sticking with a hard part, never speed. "Many students pause here too" makes being stuck feel normal.
 8. Works fully **offline** after the first visit. A sync badge shows queued summaries, which upload when the signal returns.
-9. Read-aloud (browser speech), a hard-words panel in English and Hindi, an English/Hindi toggle, and several readers on one shared phone.
+9. Read-aloud (browser speech), a hard-words panel in English and Hindi, an English/Hindi toggle, a text-size control, and several readers on one shared phone.
 10. A **"What this phone knows about me"** card, a share-with-teacher switch and a one-tap **Forget me**.
+11. **Maths stuck-step finder.** Worked examples are revealed one step at a time, with the working shown line by line. The same detector times each step, so help lands on the exact step ("why did we divide both sides by 3?"). The wrong options in each quick check are linked to maths misconceptions such as "changes only one side".
+12. **Class-ranked help.** On each part, the help ladder starts with the step that most often cleared up confusion for this class (⭐ "Helped most classmates here"). This needs at least 3 resolutions, and only counts leave the server.
 
 **Teacher (`/#/teacher`, needs a passcode)**
 - Where the class paused, part by part: why students paused, quick-check results, common wrong ideas and what helped.
-- **✨ Tomorrow's 5 minutes**: Gemini writes a 5-minute starter activity from *anonymous counts* plus the reviewed help text. Without a key, it falls back to a fixed template.
+- **✨ Tomorrow's 5 minutes**: Gemini writes a 5-minute starter activity from *anonymous counts* plus the reviewed help text. Without a key, it falls back to a fixed template. Plans can be saved for the class (kept on the teacher's device).
+- **Chapter switcher**: Science or Maths. For Maths, the bars show which *step* of a worked example the class stalled on.
+- **Pilot measures** (real students only, sample data never counts): the false-alarm rate (said "I was busy" when the app checked in), missed struggles (asked for help before the app noticed), how often help worked, and quick-check accuracy. A **CSV download** has no names.
 - **Review help**: approve, edit or reject every AI-drafted item. Students see "✓ Teacher-approved" only on approved items, and rejected items are hidden.
-- **Share**: a student link with the class code filled in, plus a WhatsApp button.
+- **Share**: a student link with the class code and chapter filled in, plus a WhatsApp button.
 
 ## Real vs simulated (read this before the demo)
 
@@ -32,6 +36,8 @@ Built for BUILD 4 ALL 2026. Grade 7 Science, "How Plants Make Their Food", in En
 | Personal reading-pace baseline that adapts from the child's normal reading | The **starting pace** (80 words/min) is a preset. **Demo timing** (menu) fixes 6 s per part so a pause happens in about 20 s on stage. |
 | Offline reading, quick checks and help ladder; idempotent sync queue with backoff | **Sample class** students on the dashboard are seeded and flagged `sim`. Real students show `real`. |
 | Teacher dashboard from real synced data; review queue; Gemini plan (if a key is set) | The chapter text and help items are **AI-drafted and not yet reviewed by a teacher**. Hindi especially needs a native speaker's check. |
+| Maths step finder: per-step timing, step-linked hints and misconceptions | Each maths step gets a **preset 8 s** on top of its words, for following the working. It has not been measured. |
+| Class-ranked help from real resolutions | In the `DEMO7` sample class, the ranking comes from **simulated** students. |
 | | **No claim of learning gains.** We have no study data yet. |
 
 ## Privacy
@@ -50,7 +56,7 @@ npm run dev                     # http://localhost:5173  (also shown on your LAN
 ```
 - Teacher view: `http://localhost:5173/#/teacher`, using the passcode from `.env.local`. Tap **Load a sample class** for demo data.
 - Locally, data lives in `.data/db.json`. Delete it to reset.
-- `npm test` runs the struggle-model unit tests. `npm run build` typechecks and builds the PWA.
+- `npm test` runs the unit tests: the struggle model, content integrity for both chapters, ranked help and pilot measures. `npm run build` typechecks and builds the PWA.
 - To test on a phone over Wi-Fi, open the Network URL. The service worker (offline mode) needs HTTPS, so test offline on the deployed site or on `localhost`.
 
 ## Deploy (Vercel + Supabase, both free tiers)
@@ -70,12 +76,14 @@ src/engine/tracker.ts   active-time timer (visible + input in the last 45 s)
 src/components/Reader   reading flow: trigger → chips → quick check → ladder → brave reader
 src/db.ts, src/sync.ts  IndexedDB (Dexie) tables, outbox sync with backoff
 src/teacher/            dashboard, review queue, share link
-src/aggregate.ts        class aggregates (shared by the dashboard and the plan API)
-content/plants-food.ts  chapter + help pack + misconceptions (EN/HI)
+src/aggregate.ts        class aggregates, class-ranked help, pilot measures (shared by the dashboard and the API)
+content/index.ts        list of chapters (add a chapter here)
+content/plants-food.ts  Science chapter + help pack + misconceptions (EN/HI)
+content/simple-equations.ts  Maths worked examples, one step per part (EN/HI)
 api/                    Vercel functions: sync, pack, class, review, teacher-plan, seed
 supabase/schema.sql     database tables
 ```
 
 ## Roadmap (cut for the hackathon)
 
-Maths "stuck-step finder", more chapters through an AI-draft → teacher-review pipeline, Progress QR sync with zero data, a book-companion mode for printed NCERT books, voice doubts, a parent summary, and an on-device language model.
+More chapters through an AI-draft → teacher-review pipeline, Progress QR sync with zero data, a book-companion mode for printed NCERT books, voice doubts, a parent summary, and an on-device language model.

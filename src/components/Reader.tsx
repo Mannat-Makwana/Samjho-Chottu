@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Chapter, Chip, LadderStep, Para, Question, ReviewMap, TriggerKind } from '../types';
-import { db, getMeta, getModel, getReviewMap, logEvent, setMeta, today, type ModelRow, type Profile, type ProgressRow } from '../db';
+import type { Chapter, Chip, L, LadderStep, Para, Question, ReviewMap, TriggerKind } from '../types';
+import { db, getBestHelp, getMeta, getModel, getReviewMap, logEvent, progressKey, setMeta, today, type ModelRow, type Profile, type ProgressRow } from '../db';
+import type { BestHelp } from '../aggregate';
 import { ActiveTimer, wordCount } from '../engine/tracker';
 import { THRESHOLD, score, toVector, update, type VisitFeatures } from '../engine/model';
 import { queueProgress } from '../sync';
@@ -14,6 +15,8 @@ type Mode = 'read' | 'pause' | 'words' | 'qc' | 'ladder' | 'brave' | 'done' | 'w
 export type Settings = { demo: boolean };
 
 const DEMO_EXPECTED_MS = 6_000;
+/** Extra time a maths step needs on top of its words: reading and following the working. Preset, not measured. */
+const MATH_STEP_MS = 8_000;
 
 export function Reader({ profile, chapter, settings }: { profile: Profile; chapter: Chapter; settings: Settings }) {
   const lang = profile.lang;
@@ -23,8 +26,14 @@ export function Reader({ profile, chapter, settings }: { profile: Profile; chapt
   const [tick, setTick] = useState(0);
   const [trigger, setTrigger] = useState<TriggerInfo | null>(null);
   const [model, setModel] = useState<ModelRow | null>(null);
-  const review = useLive(getReviewMap, [], {} as ReviewMap);
-  const progress = useLive(() => db.progress.where('profileId').equals(profile.id).toArray(), [profile.id], [] as ProgressRow[]);
+  const review = useLive(() => getReviewMap(chapter.id), [chapter.id], {} as ReviewMap);
+  const best = useLive(() => getBestHelp(chapter.id, profile.classCode), [chapter.id, profile.classCode], {} as BestHelp);
+  const progress = useLive(
+    () => db.progress.where('profileId').equals(profile.id).filter((r) => r.chapterId === chapter.id).toArray(),
+    [profile.id, chapter.id],
+    [] as ProgressRow[],
+  );
+  const posKey = `pos:${profile.id}:${chapter.id}`;
   const speech = useSpeech();
 
   const timer = useRef<ActiveTimer>(null as unknown as ActiveTimer);
@@ -41,14 +50,14 @@ export function Reader({ profile, chapter, settings }: { profile: Profile; chapt
   useEffect(() => {
     void (async () => {
       setModel(await getModel(profile.id));
-      const pos = await getMeta<number>(`pos:${profile.id}`, 0);
+      const pos = await getMeta<number>(posKey, 0);
       setIdx(Math.min(pos, chapter.paras.length - 1));
     })();
     return () => timer.current.pause();
   }, [profile.id, chapter]);
 
   const expectedMs = useCallback(
-    (p: Para) => (settings.demo ? DEMO_EXPECTED_MS : (wordCount(p.text[lang]) / profile.wpm) * 60_000),
+    (p: Para) => (settings.demo ? DEMO_EXPECTED_MS : (wordCount(p.text[lang]) / profile.wpm) * 60_000 + (p.work ? MATH_STEP_MS : 0)),
     [settings.demo, lang, profile.wpm],
   );
 
@@ -73,7 +82,7 @@ export function Reader({ profile, chapter, settings }: { profile: Profile; chapt
 
   // ---- persistence helpers
   const patchProgress = async (p: Para, patch: (cur: ProgressRow) => Partial<ProgressRow>) => {
-    const key = `${profile.id}:${p.id}`;
+    const key = progressKey(profile.id, chapter.id, p.id);
     const day = today();
     const existing = await db.progress.get(key);
     const base: ProgressRow =
@@ -127,7 +136,7 @@ export function Reader({ profile, chapter, settings }: { profile: Profile; chapt
     window.scrollTo(0, 0);
     void logEvent({ profileId: profile.id, type: 'para_enter', paraId: para.id });
     void patchProgress(para, (c) => ({ visits: c.visits + 1 }));
-    void setMeta(`pos:${profile.id}`, idx);
+    void setMeta(posKey, idx);
     tm.start();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idx]);
@@ -195,7 +204,8 @@ export function Reader({ profile, chapter, settings }: { profile: Profile; chapt
     tm.pause();
     const dwellRatio = tm.activeMs / expectedMs(para);
     // Personal baseline: learn from ordinary visits only (not flagged, not extreme), never in demo mode.
-    if (!settings.demo && !triggeredThisVisit.current && dwellRatio > 0.4 && dwellRatio < 2.5 && tm.activeMs > 3000) {
+    // Maths steps are skipped: following working is not reading speed.
+    if (!settings.demo && !para.work && !triggeredThisVisit.current && dwellRatio > 0.4 && dwellRatio < 2.5 && tm.activeMs > 3000) {
       const observed = wordCount(para.text[lang]) / (tm.activeMs / 60_000);
       const wpm = Math.round(0.8 * profile.wpm + 0.2 * Math.min(250, Math.max(30, observed)));
       await db.profiles.update(profile.id, { wpm, wpmN: profile.wpmN + 1 });
@@ -205,7 +215,7 @@ export function Reader({ profile, chapter, settings }: { profile: Profile; chapt
     if (idx! + 1 < chapter.paras.length) setIdx(idx! + 1);
     else {
       setMode('done');
-      void setMeta(`pos:${profile.id}`, 0);
+      void setMeta(posKey, 0);
     }
   };
 
@@ -317,6 +327,8 @@ export function Reader({ profile, chapter, settings }: { profile: Profile; chapt
         </button>
       </div>
 
+      {para.problem && para.work && <Working problem={para.problem} work={para.work} lang={lang} />}
+
       <p className="reading mt-5 text-stone-900">{text}</p>
 
       {/* bottom bar */}
@@ -348,7 +360,7 @@ export function Reader({ profile, chapter, settings }: { profile: Profile; chapt
               {t('chipWord', lang)}
             </Button>
             <Button variant="soft" onClick={() => onChip('idea')}>
-              {t('chipIdea', lang)}
+              {t(para.work ? 'chipStep' : 'chipIdea', lang)}
             </Button>
           </div>
           {trigger.kind !== 'help' && (
@@ -425,6 +437,7 @@ export function Reader({ profile, chapter, settings }: { profile: Profile; chapt
             body={body}
             isApproved={isApproved}
             isRejected={isRejected}
+            best={best[para.id]?.step}
             onResolved={onResolved}
             onExhausted={resume}
           />
@@ -542,6 +555,7 @@ function Ladder({
   body,
   isApproved,
   isRejected,
+  best,
   onResolved,
   onExhausted,
 }: {
@@ -551,10 +565,13 @@ function Ladder({
   body: (k: 'hint' | 'simple' | 'example') => { en: string; hi: string };
   isApproved: (k: string) => boolean;
   isRejected: (k: string) => boolean;
+  /** The step that most often helped this class on this part: offered first. */
+  best?: LadderStep;
   onResolved: (s: LadderStep) => void;
   onExhausted: () => void;
 }) {
-  const steps = (['hint', 'simple', 'example', 'practice'] as LadderStep[]).filter((s) => !isRejected(s));
+  const allowed = (['hint', 'simple', 'example', 'practice'] as LadderStep[]).filter((s) => !isRejected(s));
+  const steps = best && allowed.includes(best) ? [best, ...allowed.filter((s) => s !== best)] : allowed;
   const [si, setSi] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
   const speech = useSpeech();
@@ -580,6 +597,7 @@ function Ladder({
         <h3 className="text-lg font-bold">{t(STEP_LABEL[step], lang)}</h3>
         <Badge approved={isApproved(step)} lang={lang} />
       </div>
+      {step === best && <p className="mt-1 text-xs font-semibold text-amber-800">⭐ {t('helpedMost', lang)}</p>}
 
       {step !== 'practice' ? (
         <>
@@ -628,6 +646,30 @@ function Ladder({
           )}
         </>
       )}
+    </div>
+  );
+}
+
+/** A worked example: the problem, then the working so far. Earlier lines fade; the current step stands out. */
+function Working({ problem, work, lang }: { problem: L; work: (string | L)[]; lang: Profile['lang'] }) {
+  return (
+    <div className="mt-4 rounded-2xl border border-stone-200 bg-white p-4">
+      <p className="text-xs font-semibold tracking-wide text-stone-500 uppercase">{t('problem', lang)}</p>
+      <p className="mt-0.5 text-[1.05rem] font-medium text-stone-900">{tl(problem, lang)}</p>
+      <div className="mt-3 space-y-1.5 border-t border-dashed border-stone-200 pt-3">
+        {work.map((line, i) => {
+          const current = i === work.length - 1;
+          return (
+            <p
+              key={i}
+              className={`rounded-lg px-2 py-1 font-mono text-xl ${current ? 'bg-leaf-50 font-bold text-leaf-900 ring-1 ring-leaf-300' : 'text-stone-400'}`}
+              aria-current={current ? 'step' : undefined}
+            >
+              {typeof line === 'string' ? line : tl(line, lang)}
+            </p>
+          );
+        })}
+      </div>
     </div>
   );
 }

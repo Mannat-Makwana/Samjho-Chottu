@@ -63,7 +63,8 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
 
 export default defineConfig(({ mode }) => {
   // Server-only env (no VITE_ prefix) for the dev API handlers. Never exposed to the client bundle.
-  Object.assign(process.env, loadEnv(mode, process.cwd(), ''));
+  // Variables already set in the shell win over .env files.
+  for (const [k, v] of Object.entries(loadEnv(mode, process.cwd(), ''))) process.env[k] ??= v;
   return {
     plugins: [
       react(),

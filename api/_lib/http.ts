@@ -69,3 +69,28 @@ export function cleanStat(r: unknown, studentId: string, classCode: string): Par
 
 export const validId = (v: unknown): v is string => typeof v === 'string' && ID_RE.test(v);
 export const validChapter = (v: unknown): v is string => typeof v === 'string' && CHAPTER_RE.test(v);
+
+/** Turn a storage error into a message a teacher can act on. Never includes keys. */
+export function explainError(e: unknown): string {
+  const msg = e instanceof Error ? e.message : String(e);
+  if (/42501|permission denied/i.test(msg))
+    return 'Database permission denied. In Supabase → SQL Editor, run the two "grant" lines at the end of supabase/schema.sql.';
+  if (/PGRST205|42P01|does not exist|Could not find the table/i.test(msg))
+    return 'Database tables are missing. In Supabase → SQL Editor, run supabase/schema.sql.';
+  if (/supabase 401|Invalid API key|No API key/i.test(msg))
+    return 'Supabase rejected the key. Check SUPABASE_SERVICE_ROLE_KEY in Vercel (use the secret / service_role key), then redeploy.';
+  if (/fetch failed|ENOTFOUND|getaddrinfo/i.test(msg)) return 'Cannot reach Supabase. Check SUPABASE_URL in Vercel, then redeploy.';
+  return `Server error: ${msg.slice(0, 200)}`;
+}
+
+/** Wrap a route handler so failures come back as JSON with a readable message, not a bare 500. */
+export const safe =
+  (fn: (req: Request) => Promise<Response>) =>
+  async (req: Request): Promise<Response> => {
+    try {
+      return await fn(req);
+    } catch (e) {
+      console.error(e);
+      return bad(explainError(e), 500);
+    }
+  };
