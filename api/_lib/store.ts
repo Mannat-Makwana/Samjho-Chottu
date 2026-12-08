@@ -80,7 +80,10 @@ function fileStore(): Store {
 // ---------- Supabase store (tables: see supabase/schema.sql)
 function supabaseStore(url: string, key: string): Store {
   const base = `${url.replace(/\/$/, '')}/rest/v1`;
-  const headers = { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' };
+  // Legacy service_role keys are JWTs and also go in Authorization. New sb_secret_ keys
+  // are not JWTs: Supabase wants them only in the apikey header.
+  const headers: Record<string, string> = { apikey: key, 'content-type': 'application/json' };
+  if (key.startsWith('eyJ')) headers.authorization = `Bearer ${key}`;
 
   const req = async (p: string, init: RequestInit = {}) => {
     const res = await fetch(`${base}/${p}`, { ...init, headers: { ...headers, ...(init.headers as Record<string, string>) } });
