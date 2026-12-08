@@ -20,6 +20,7 @@ Built for BUILD 4 ALL 2026. Two Grade 7 chapters in English and Hindi: Science, 
 11. **Maths stuck-step finder.** Worked examples are revealed one step at a time, with the working shown line by line. The same detector times each step, so help lands on the exact step ("why did we divide both sides by 3?"). The wrong options in each quick check are linked to maths misconceptions such as "changes only one side".
 12. **Class-ranked help.** On each part, the help ladder starts with the step that most often cleared up confusion for this class (⭐ "Helped most classmates here"). This needs at least 3 resolutions, and only counts leave the server.
 13. **Spot the mistake 🕵️.** Another student's notes or working with one planted, stored mistake taken from a known misconception. The child taps the first line that goes wrong, and the answer is always revealed and explained. Three per chapter, each unlocking after the parts it covers. Results stay on the phone.
+14. **Book mode 📗** (menu, Science). For children who study from the printed textbook: the phone hides the text and shows only the part's title, words to look for, and Done / Help. The detector times the gap between Done taps, and help works as usual. A "No book with you?" link shows the text. Honest limits: the app's parts are its own text, not NCERT's paragraphs, so the child finds the matching section by title and words; timing is rougher, and reading speed is not learned in book mode.
 
 **Teacher (`/#/teacher`, needs a passcode)**
 - Where the class paused, part by part: why students paused, quick-check results, common wrong ideas and what helped.
@@ -38,6 +39,7 @@ Built for BUILD 4 ALL 2026. Two Grade 7 chapters in English and Hindi: Science, 
 | Offline reading, quick checks and help ladder; idempotent sync queue with backoff | **Sample class** students on the dashboard are seeded and flagged `sim`. Real students show `real`. |
 | Teacher dashboard from real synced data; review queue; Gemini plan (if a key is set) | The chapter text and help items are **AI-drafted and not yet reviewed by a teacher**. Hindi especially needs a native speaker's check. |
 | Maths step finder: per-step timing, step-linked hints and misconceptions | Each maths step gets a **preset 8 s** on top of its words, for following the working. It has not been measured. |
+| Book mode: same detector on Done taps | Book-mode timing uses the app's own paragraph lengths as a stand-in for the textbook's. |
 | Class-ranked help from real resolutions | In the `DEMO7` sample class, the ranking comes from **simulated** students. |
 | | **No claim of learning gains.** We have no study data yet. |
 

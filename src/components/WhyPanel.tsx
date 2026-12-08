@@ -50,6 +50,7 @@ export function WhyPanel({
   model,
   profile,
   demo,
+  book = false,
   onClose,
 }: {
   lang: Lang;
@@ -57,6 +58,7 @@ export function WhyPanel({
   model: ModelRow;
   profile: Profile;
   demo: boolean;
+  book?: boolean;
   onClose: () => void;
 }) {
   const reasons = trigger ? explain(model.weights, trigger.x).slice(0, 3) : [];
@@ -127,6 +129,7 @@ export function WhyPanel({
           Usual pace: {demo ? 'demo timing (6 s per part)' : `${profile.wpm} words/min`} ·{' '}
           {profile.wpmN === 0 ? 'simulated preset' : `adapted from ${profile.wpmN} parts you read`}. Starting weights are hand-set,
           not trained on real students. Nothing here leaves the phone.
+          {book && ' Book mode: timing is rougher, because the textbook’s paragraphs are not the same length as the app’s, and reading speed is not learned from it.'}
         </p>
       </div>
 

@@ -13,7 +13,8 @@ import { useMistakes } from './Mistake';
 
 type Mode = 'read' | 'pause' | 'words' | 'qc' | 'ladder' | 'brave' | 'done' | 'why';
 
-export type Settings = { demo: boolean };
+/** demo: fixed 6 s per part for presenting. book: the child reads the printed textbook; the phone shows only cues. */
+export type Settings = { demo: boolean; book: boolean };
 
 const DEMO_EXPECTED_MS = 6_000;
 /** Extra time a maths step needs on top of its words: reading and following the working. Preset, not measured. */
@@ -27,6 +28,7 @@ export function Reader({ profile, chapter, settings, onMistakes }: { profile: Pr
   const [tick, setTick] = useState(0);
   const [trigger, setTrigger] = useState<TriggerInfo | null>(null);
   const [model, setModel] = useState<ModelRow | null>(null);
+  const [showText, setShowText] = useState(false);
   const review = useLive(() => getReviewMap(chapter.id), [chapter.id], {} as ReviewMap);
   const best = useLive(() => getBestHelp(chapter.id, profile.classCode), [chapter.id, profile.classCode], {} as BestHelp);
   const progress = useLive(
@@ -47,6 +49,8 @@ export function Reader({ profile, chapter, settings, onMistakes }: { profile: Pr
 
   const para: Para | undefined = idx !== null ? chapter.paras[idx] : undefined;
   const cooldown = settings.demo ? 1 : 3;
+  // Book mode applies to reading parts only; maths steps need their working on screen.
+  const bookMode = settings.book && !!para && !para.work && !showText;
 
   // ---- load position + model
   useEffect(() => {
@@ -136,7 +140,8 @@ export function Reader({ profile, chapter, settings, onMistakes }: { profile: Pr
     setMode('read');
     speech.stop();
     window.scrollTo(0, 0);
-    void logEvent({ profileId: profile.id, type: 'para_enter', paraId: para.id });
+    setShowText(false);
+    void logEvent({ profileId: profile.id, type: 'para_enter', paraId: para.id, data: settings.book ? { book: true } : undefined });
     void patchProgress(para, (c) => ({ visits: c.visits + 1 }));
     void setMeta(posKey, idx);
     tm.start();
@@ -207,7 +212,8 @@ export function Reader({ profile, chapter, settings, onMistakes }: { profile: Pr
     const dwellRatio = tm.activeMs / expectedMs(para);
     // Personal baseline: learn from ordinary visits only (not flagged, not extreme), never in demo mode.
     // Maths steps are skipped: following working is not reading speed.
-    if (!settings.demo && !para.work && !triggeredThisVisit.current && dwellRatio > 0.4 && dwellRatio < 2.5 && tm.activeMs > 3000) {
+    // Book reading is skipped too: the textbook's paragraphs are not the same length as ours.
+    if (!settings.demo && !settings.book && !para.work && !triggeredThisVisit.current && dwellRatio > 0.4 && dwellRatio < 2.5 && tm.activeMs > 3000) {
       const observed = wordCount(para.text[lang]) / (tm.activeMs / 60_000);
       const wpm = Math.round(0.8 * profile.wpm + 0.2 * Math.min(250, Math.max(30, observed)));
       await db.profiles.update(profile.id, { wpm, wpmN: profile.wpmN + 1 });
@@ -311,11 +317,12 @@ export function Reader({ profile, chapter, settings, onMistakes }: { profile: Pr
       <p className="text-sm font-medium text-stone-500">
         {t('para', lang)} {para.n} {t('of', lang)} {chapter.paras.length}
         {settings.demo && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">demo timing</span>}
+        {settings.book && !para.work && <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-sky-800">📗 {t('bookMode', lang)}</span>}
       </p>
       <h2 className="mt-1 text-2xl font-bold leading-snug text-stone-900">{tl(para.title, lang)}</h2>
 
       <div className="mt-3 flex gap-2">
-        {canSpeak && (
+        {canSpeak && !bookMode && (
           <button
             className="rounded-full border border-stone-300 bg-white px-3 py-1.5 text-sm"
             onClick={() => (speech.speaking ? speech.stop() : speech.speak(text, lang))}
@@ -336,7 +343,29 @@ export function Reader({ profile, chapter, settings, onMistakes }: { profile: Pr
 
       {para.problem && para.work && <Working problem={para.problem} work={para.work} lang={lang} />}
 
-      <p className="reading mt-5 text-stone-900">{text}</p>
+      {bookMode ? (
+        <div className="mt-5 rounded-2xl border-2 border-sky-200 bg-sky-50 p-4">
+          <p className="text-lg font-bold text-sky-900">📗 {t('bookRead', lang)}</p>
+          {para.words.length > 0 && (
+            <>
+              <p className="mt-3 text-sm font-semibold text-sky-900">{t('bookLook', lang)}</p>
+              <div className="mt-1 flex flex-wrap gap-1.5">
+                {para.words.map((w) => (
+                  <span key={w.term} className="rounded-full bg-white px-3 py-1 text-sm ring-1 ring-sky-200">
+                    {w.term} · {w.termHi}
+                  </span>
+                ))}
+              </div>
+            </>
+          )}
+          <p className="mt-3 text-stone-700">{t('bookThen', lang)}</p>
+          <button className="mt-3 text-sm text-sky-800 underline" onClick={() => setShowText(true)}>
+            {t('bookShow', lang)}
+          </button>
+        </div>
+      ) : (
+        <p className="reading mt-5 text-stone-900">{text}</p>
+      )}
 
       {mistakes.fresh.length > 0 && onMistakes && (
         <button className="mt-4 w-full rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-left font-semibold text-amber-900" onClick={onMistakes}>
@@ -354,7 +383,7 @@ export function Reader({ profile, chapter, settings, onMistakes }: { profile: Pr
             🙋 {t('stuck', lang)}
           </Button>
           <Button onClick={onNext} className="flex-1">
-            {idx + 1 < chapter.paras.length ? t('next', lang) + ' →' : t('finish', lang) + ' ✓'}
+            {settings.book && !para.work ? t('doneRead', lang) : idx + 1 < chapter.paras.length ? t('next', lang) + ' →' : t('finish', lang) + ' ✓'}
           </Button>
         </div>
       </nav>
@@ -391,7 +420,7 @@ export function Reader({ profile, chapter, settings, onMistakes }: { profile: Pr
       )}
 
       {mode === 'why' && model && (
-        <WhyPanel lang={lang} trigger={trigger} model={model} profile={profile} demo={settings.demo} onClose={() => setMode(whyReturn)} />
+        <WhyPanel lang={lang} trigger={trigger} model={model} profile={profile} demo={settings.demo} book={settings.book && !para.work} onClose={() => setMode(whyReturn)} />
       )}
 
       {mode === 'words' && (

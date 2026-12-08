@@ -14,6 +14,7 @@ const Teacher = lazy(() => import('./teacher/Teacher'));
 
 const ACTIVE_KEY = 'samjho.activeProfile';
 const DEMO_KEY = 'samjho.demo';
+const BOOK_KEY = 'samjho.book';
 const CHAPTER_KEY = 'samjho.chapter';
 const SCALE_KEY = 'samjho.textScale';
 const SCALES = [1, 1.15, 1.3];
@@ -24,10 +25,17 @@ const applyScale = (s: number) => {
 };
 
 function initialChapter(): string {
-  const fromLink = new URLSearchParams(location.search).get('chapter');
-  if (fromLink && chapters[fromLink]) {
-    localStorage.setItem(CHAPTER_KEY, fromLink);
-    return fromLink;
+  const params = new URLSearchParams(location.search);
+  const fromLink = params.get('chapter');
+  if (fromLink) {
+    // Use the link's chapter once, then drop it from the address so a later reload keeps the child's own choice.
+    params.delete('chapter');
+    const q = params.toString();
+    history.replaceState(null, '', `${location.pathname}${q ? `?${q}` : ''}${location.hash}`);
+    if (chapters[fromLink]) {
+      localStorage.setItem(CHAPTER_KEY, fromLink);
+      return fromLink;
+    }
   }
   const saved = localStorage.getItem(CHAPTER_KEY);
   return saved && chapters[saved] ? saved : DEFAULT_CHAPTER;
@@ -64,7 +72,7 @@ export default function App() {
 function StudentApp() {
   const [activeId, setActiveId] = useState<string | null>(() => localStorage.getItem(ACTIVE_KEY));
   const profiles = useLive(() => db.profiles.toArray(), [], null as Profile[] | null);
-  const [settings, setSettings] = useState<Settings>(() => ({ demo: localStorage.getItem(DEMO_KEY) === '1' }));
+  const [settings, setSettings] = useState<Settings>(() => ({ demo: localStorage.getItem(DEMO_KEY) === '1', book: localStorage.getItem(BOOK_KEY) === '1' }));
   const [panel, setPanel] = useState<null | 'menu' | 'privacy' | 'model' | 'add' | 'chapters' | 'mistakes'>(null);
   const [chapterId, setChapterId] = useState(initialChapter);
   const [scale, setScale] = useState(() => Number(localStorage.getItem(SCALE_KEY)) || 1);
@@ -194,7 +202,22 @@ function StudentApp() {
                 checked={settings.demo}
                 onChange={(e) => {
                   localStorage.setItem(DEMO_KEY, e.target.checked ? '1' : '0');
-                  setSettings({ demo: e.target.checked });
+                  setSettings((s) => ({ ...s, demo: e.target.checked }));
+                }}
+              />
+            </label>
+            <label className="flex min-h-12 items-center justify-between gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2">
+              <span>
+                📗 {t('bookMode', lang)} <span className="block text-xs text-stone-500">{t('bookModeNote', lang)}</span>
+              </span>
+              <input
+                type="checkbox"
+                aria-label={t('bookMode', lang)}
+                className="h-5 w-5 accent-leaf-700"
+                checked={settings.book}
+                onChange={(e) => {
+                  localStorage.setItem(BOOK_KEY, e.target.checked ? '1' : '0');
+                  setSettings((s) => ({ ...s, book: e.target.checked }));
                 }}
               />
             </label>
