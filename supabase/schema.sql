@@ -1,4 +1,4 @@
--- Samjho tables. Paste into Supabase → SQL Editor → Run.
+-- Samjho tables. Paste into Supabase → SQL Editor → Run. Safe to run again.
 -- Only the server (service-role key) touches these. RLS is ON with no policies,
 -- so the public anon key can read or write nothing.
 
@@ -43,3 +43,8 @@ create table if not exists reviews (
 alter table students   enable row level security;
 alter table para_stats enable row level security;
 alter table reviews    enable row level security;
+
+-- Newer Supabase projects no longer grant table access to the API roles automatically.
+-- The server uses service_role, so grant it explicitly (anon/authenticated get nothing).
+grant usage on schema public to service_role;
+grant select, insert, update, delete on table students, para_stats, reviews to service_role;
