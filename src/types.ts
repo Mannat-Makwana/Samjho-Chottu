@@ -1,0 +1,64 @@
+// Shared between the browser app, the API functions and the content files.
+
+export type Lang = 'en' | 'hi';
+export type L = { en: string; hi: string };
+
+export type Option = { t: L; correct?: boolean; mis?: string };
+export type Question = { id: string; q: L; options: Option[]; explain: L };
+export type Word = { term: string; termHi: string; meaning: L };
+
+export type Para = {
+  id: string;
+  n: number;
+  title: L;
+  text: L;
+  words: Word[];
+  hint: L;
+  simple: L;
+  example: L;
+  qc: Question[];
+  practice: Question;
+};
+
+export type Chapter = {
+  id: string;
+  subject: string;
+  grade: number;
+  title: L;
+  paras: Para[];
+  /** id → teacher-facing label + gentle child-facing fix */
+  misconceptions: Record<string, { label: string; fix: L }>;
+};
+
+export type ItemKind = 'hint' | 'simple' | 'example' | 'qc' | 'practice';
+export const ITEM_KINDS: ItemKind[] = ['hint', 'simple', 'example', 'qc', 'practice'];
+export type ReviewStatus = 'draft' | 'approved' | 'rejected';
+/** key = `${paraId}:${kind}` */
+export type ReviewEntry = { status: ReviewStatus; body?: L; at?: string };
+export type ReviewMap = Record<string, ReviewEntry>;
+
+export type Chip = 'busy' | 'word' | 'idea';
+export type TriggerKind = 'slow' | 'skim' | 'help';
+export type LadderStep = 'hint' | 'simple' | 'example' | 'practice';
+export type ActiveBucket = '<1m' | '1-3m' | '>3m';
+
+/** One paragraph's daily summary for one student. The only reading data that leaves the phone. */
+export type ParaStat = {
+  id: string; // `${studentId}:${chapterId}:${paraId}:${day}`: deterministic, so upserts are idempotent
+  studentId: string;
+  classCode: string;
+  chapterId: string;
+  paraId: string;
+  day: string; // YYYY-MM-DD
+  visits: number;
+  activeBucket: ActiveBucket;
+  triggered: boolean;
+  triggerKind: TriggerKind | null;
+  chip: Chip | null;
+  qcCorrect: boolean | null;
+  mis: string | null;
+  resolvedBy: LadderStep | 'qc' | null;
+  simulated?: boolean;
+};
+
+export type StudentRow = { id: string; classCode: string; nickname: string; simulated?: boolean };

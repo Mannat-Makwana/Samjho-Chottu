@@ -1,0 +1,81 @@
+# Samjho: a reading tutor that notices when a child is stuck
+
+> **ChatGPT waits for a child to ask. Samjho notices when they can't.** It helps with teacher-approved lessons even with zero signal, and tells the teacher what to reteach tomorrow.
+
+Built for BUILD 4 ALL 2026. Grade 7 Science, "How Plants Make Their Food", in English and Hindi. It's an installable web app (PWA) that works offline on low-end Android phones.
+
+## What it does
+
+**Student (phone)**
+1. The child reads one short part at a time. There is no chat box.
+2. A small model **on the phone** watches *how* they read: active time compared to their usual pace (phone-down and app-closed time is ignored), going back to re-read, skimming, recent wrong answers and recent help taps.
+3. When the stuck-score passes 60%, it **asks instead of judging**: *"Taking a moment? I was busy · A word was hard · I didn't get the idea."*
+4. Next comes a quick check. Wrong options are linked to known misconceptions (e.g. "plants get food from soil"), so the feedback targets that exact wrong idea.
+5. The help ladder: hint → simpler words → real-life example → practice question. Every step shows whether a teacher has approved it.
+6. **The model learns this child.** Every tap and answer is a training label ("busy" = not stuck), and one SGD step updates the weights on the phone. "Why did the app pause?" shows the reasons in plain words, and "How Samjho learns me" shows the weights moving.
+7. Brave Reader: the app praises sticking with a hard part, never speed. "Many students pause here too" makes being stuck feel normal.
+8. Works fully **offline** after the first visit. A sync badge shows queued summaries, which upload when the signal returns.
+9. Read-aloud (browser speech), a hard-words panel in English and Hindi, an English/Hindi toggle, and several readers on one shared phone.
+10. A **"What this phone knows about me"** card, a share-with-teacher switch and a one-tap **Forget me**.
+
+**Teacher (`/#/teacher`, needs a passcode)**
+- Where the class paused, part by part: why students paused, quick-check results, common wrong ideas and what helped.
+- **✨ Tomorrow's 5 minutes**: Gemini writes a 5-minute starter activity from *anonymous counts* plus the reviewed help text. Without a key, it falls back to a fixed template.
+- **Review help**: approve, edit or reject every AI-drafted item. Students see "✓ Teacher-approved" only on approved items, and rejected items are hidden.
+- **Share**: a student link with the class code filled in, plus a WhatsApp button.
+
+## Real vs simulated (read this before the demo)
+
+| Real and working | Simulated or not yet validated |
+|---|---|
+| Event logging, active-time tracking, the struggle score, on-device model updates, pause chips, "why" panel | The **starting weights** are hand-set (about 3× the usual time triggers a check). They have not been trained on real students. |
+| Personal reading-pace baseline that adapts from the child's normal reading | The **starting pace** (80 words/min) is a preset. **Demo timing** (menu) fixes 6 s per part so a pause happens in about 20 s on stage. |
+| Offline reading, quick checks and help ladder; idempotent sync queue with backoff | **Sample class** students on the dashboard are seeded and flagged `sim`. Real students show `real`. |
+| Teacher dashboard from real synced data; review queue; Gemini plan (if a key is set) | The chapter text and help items are **AI-drafted and not yet reviewed by a teacher**. Hindi especially needs a native speaker's check. |
+| | **No claim of learning gains.** We have no study data yet. |
+
+## Privacy
+
+- **Stays on the phone:** raw reading events (auto-deleted after 14 days), model weights, reading speed.
+- **Synced (if the share switch is on):** nickname, class code, and one summary per part per day (time bucket <1 / 1–3 / >3 min, whether the app checked in, chip, quick-check result, misconception id, what helped).
+- **Sent to Gemini:** only chapter text, reviewed help text and anonymous class counts. Never names, never anything a child typed. Note that free-tier Gemini keys may let Google use prompts to improve its products, so use a paid key for a real pilot.
+- API keys exist only on the server (environment variables) and never in the browser bundle.
+
+## Run it locally
+
+```bash
+npm install
+cp .env.example .env.local      # set TEACHER_PASSCODE (and GEMINI_API_KEY if you have one)
+npm run dev                     # http://localhost:5173  (also shown on your LAN IP)
+```
+- Teacher view: `http://localhost:5173/#/teacher`, using the passcode from `.env.local`. Tap **Load a sample class** for demo data.
+- Locally, data lives in `.data/db.json`. Delete it to reset.
+- `npm test` runs the struggle-model unit tests. `npm run build` typechecks and builds the PWA.
+- To test on a phone over Wi-Fi, open the Network URL. The service worker (offline mode) needs HTTPS, so test offline on the deployed site or on `localhost`.
+
+## Deploy (Vercel + Supabase, both free tiers)
+
+1. **Supabase:** create a project, open the SQL Editor, paste `supabase/schema.sql` and run it. Copy the project URL and the **service_role** key (Settings → API).
+2. **Vercel:** import this repo (framework: Vite, auto-detected). The `api/*.ts` files become serverless functions automatically.
+3. In Vercel → Settings → Environment Variables, set `TEACHER_PASSCODE`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and optionally `GEMINI_API_KEY` and `GEMINI_MODEL`.
+4. Deploy, open `/#/teacher`, then use **Share** to send students the link.
+
+Without Supabase, the deployed server stores data in `/tmp`, which **disappears**. The dashboard shows a red warning when that happens.
+
+## Code map
+
+```
+src/engine/model.ts     struggle model: features, logistic score, SGD update, explanations (unit-tested)
+src/engine/tracker.ts   active-time timer (visible + input in the last 45 s)
+src/components/Reader   reading flow: trigger → chips → quick check → ladder → brave reader
+src/db.ts, src/sync.ts  IndexedDB (Dexie) tables, outbox sync with backoff
+src/teacher/            dashboard, review queue, share link
+src/aggregate.ts        class aggregates (shared by the dashboard and the plan API)
+content/plants-food.ts  chapter + help pack + misconceptions (EN/HI)
+api/                    Vercel functions: sync, pack, class, review, teacher-plan, seed
+supabase/schema.sql     database tables
+```
+
+## Roadmap (cut for the hackathon)
+
+Maths "stuck-step finder", more chapters through an AI-draft → teacher-review pipeline, Progress QR sync with zero data, a book-companion mode for printed NCERT books, voice doubts, a parent summary, and an on-device language model.

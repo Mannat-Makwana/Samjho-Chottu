@@ -1,0 +1,354 @@
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { chapter } from '../content/plants-food';
+import { db, DEFAULT_WPM, forgetProfile, getModel, pruneEvents, type ModelRow, type Profile } from './db';
+import type { Lang } from './types';
+import { useLive, useOnline } from './hooks';
+import { startSync, flush } from './sync';
+import { t, tl } from './i18n';
+import { Reader, type Settings } from './components/Reader';
+import { Button, Card, Sheet } from './components/ui';
+import { WhyPanel } from './components/WhyPanel';
+
+const Teacher = lazy(() => import('./teacher/Teacher'));
+
+const ACTIVE_KEY = 'samjho.activeProfile';
+const DEMO_KEY = 'samjho.demo';
+
+export const uuid = () =>
+  globalThis.crypto?.randomUUID?.() ??
+  'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+
+function useHash() {
+  const [hash, setHash] = useState(location.hash);
+  useEffect(() => {
+    const on = () => setHash(location.hash);
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  return hash;
+}
+
+export default function App() {
+  const hash = useHash();
+  if (hash.startsWith('#/teacher'))
+    return (
+      <Suspense fallback={<div className="p-6">Loading…</div>}>
+        <Teacher chapter={chapter} />
+      </Suspense>
+    );
+  return <StudentApp />;
+}
+
+function StudentApp() {
+  const [activeId, setActiveId] = useState<string | null>(() => localStorage.getItem(ACTIVE_KEY));
+  const profiles = useLive(() => db.profiles.toArray(), [], null as Profile[] | null);
+  const [settings, setSettings] = useState<Settings>(() => ({ demo: localStorage.getItem(DEMO_KEY) === '1' }));
+  const [panel, setPanel] = useState<null | 'menu' | 'privacy' | 'model' | 'add'>(null);
+
+  useEffect(() => {
+    startSync(chapter.id);
+    void pruneEvents();
+  }, []);
+
+  if (profiles === null) return null;
+  const profile = profiles.find((p) => p.id === activeId) ?? null;
+
+  const choose = (id: string | null) => {
+    if (id) localStorage.setItem(ACTIVE_KEY, id);
+    else localStorage.removeItem(ACTIVE_KEY);
+    setActiveId(id);
+    setPanel(null);
+  };
+
+  if (!profile || panel === 'add')
+    return (
+      <Onboarding
+        existing={profiles}
+        onPick={choose}
+        onCancel={profile ? () => setPanel(null) : undefined}
+      />
+    );
+
+  const lang = profile.lang;
+  const setLang = (l: Lang) => db.profiles.update(profile.id, { lang: l });
+
+  return (
+    <div className="min-h-dvh">
+      <header className="sticky top-0 z-10 border-b border-stone-200 bg-cream/95 backdrop-blur">
+        <div className="mx-auto flex max-w-xl items-center gap-2 px-4 py-2">
+          <div className="min-w-0 flex-1">
+            <div className="text-lg font-extrabold text-leaf-800">Samjho</div>
+            <div className="truncate text-xs text-stone-500">
+              {profile.nickname} · {tl(chapter.title, lang)}
+            </div>
+          </div>
+          <SyncBadge lang={lang} />
+          <button
+            className="rounded-full border border-stone-300 bg-white px-3 py-1.5 text-sm font-semibold"
+            onClick={() => setLang(lang === 'en' ? 'hi' : 'en')}
+            aria-label="Switch language"
+          >
+            {lang === 'en' ? 'हिंदी' : 'English'}
+          </button>
+          <button className="rounded-full border border-stone-300 bg-white px-3 py-1.5 text-sm" onClick={() => setPanel('menu')} aria-label={t('menu', lang)}>
+            ☰
+          </button>
+        </div>
+        <OfflineBanner lang={lang} />
+      </header>
+
+      <Reader key={profile.id} profile={profile} chapter={chapter} settings={settings} />
+
+      {panel === 'menu' && (
+        <Sheet>
+          <h3 className="text-lg font-bold">{t('switchReader', lang)}</h3>
+          <div className="mt-2 grid gap-2">
+            {profiles.map((p) => (
+              <Button key={p.id} variant={p.id === profile.id ? 'soft' : 'ghost'} onClick={() => choose(p.id)}>
+                {p.id === profile.id ? '● ' : ''}
+                {p.nickname}
+              </Button>
+            ))}
+            <Button variant="ghost" onClick={() => setPanel('add')}>
+              + {t('addReader', lang)}
+            </Button>
+          </div>
+          <hr className="my-4 border-stone-200" />
+          <div className="grid gap-2">
+            <Button variant="ghost" onClick={() => setPanel('model')}>
+              🧠 {t('myModel', lang)}
+            </Button>
+            <Button variant="ghost" onClick={() => setPanel('privacy')}>
+              🔒 {t('privacy', lang)}
+            </Button>
+            <label className="flex min-h-12 items-center justify-between rounded-xl border border-stone-300 bg-white px-4">
+              <span>
+                Demo timing <span className="text-xs text-stone-500">(pauses after ~20 s; for presenting)</span>
+              </span>
+              <input
+                type="checkbox"
+                className="h-5 w-5 accent-leaf-700"
+                checked={settings.demo}
+                onChange={(e) => {
+                  localStorage.setItem(DEMO_KEY, e.target.checked ? '1' : '0');
+                  setSettings({ demo: e.target.checked });
+                }}
+              />
+            </label>
+            <a className="text-center text-sm text-stone-500 underline" href="#/teacher">
+              Teacher view
+            </a>
+            <Button variant="ghost" onClick={() => setPanel(null)}>
+              {t('close', lang)}
+            </Button>
+          </div>
+        </Sheet>
+      )}
+
+      {panel === 'model' && <ModelView profile={profile} demo={settings.demo} onClose={() => setPanel(null)} />}
+      {panel === 'privacy' && <Privacy profile={profile} onClose={() => setPanel(null)} onForgotten={() => choose(null)} />}
+    </div>
+  );
+}
+
+function ModelView({ profile, demo, onClose }: { profile: Profile; demo: boolean; onClose: () => void }) {
+  const model = useLive(() => getModel(profile.id), [profile.id], null as ModelRow | null);
+  if (!model) return null;
+  return <WhyPanel lang={profile.lang} trigger={null} model={model} profile={profile} demo={demo} onClose={onClose} />;
+}
+
+function OfflineBanner({ lang }: { lang: Lang }) {
+  const online = useOnline();
+  if (online) return null;
+  return <div className="border-t border-amber-200 bg-amber-50 px-4 py-1.5 text-center text-xs text-amber-900">{t('offlineBanner', lang)}</div>;
+}
+
+function SyncBadge({ lang }: { lang: Lang }) {
+  const online = useOnline();
+  const waiting = useLive(() => db.outbox.count(), [], 0);
+  if (!online)
+    return (
+      <span className="shrink-0 whitespace-nowrap rounded-full bg-amber-100 px-2 py-1 text-xs font-medium text-amber-900">
+        ⚡ {t('offline', lang)}
+        {waiting > 0 && ` · ${waiting} ⟳`}
+      </span>
+    );
+  return waiting > 0 ? (
+    <button className="shrink-0 whitespace-nowrap rounded-full bg-stone-100 px-2 py-1 text-xs text-stone-700" onClick={() => void flush()}>
+      ⟳ {waiting} {t('waiting', lang)}
+    </button>
+  ) : (
+    <span className="shrink-0 whitespace-nowrap rounded-full bg-leaf-50 px-2 py-1 text-xs text-leaf-800">✓ {t('synced', lang)}</span>
+  );
+}
+
+function Onboarding({ existing, onPick, onCancel }: { existing: Profile[]; onPick: (id: string) => void; onCancel?: () => void }) {
+  const params = new URLSearchParams(location.search);
+  const [nickname, setNickname] = useState('');
+  const [classCode, setClassCode] = useState((params.get('class') ?? localStorage.getItem('samjho.lastClass') ?? 'DEMO7').toUpperCase());
+  const [lang, setLang] = useState<Lang>(params.get('lang') === 'hi' ? 'hi' : 'en');
+  const valid = nickname.trim().length >= 1 && /^[A-Z0-9-]{3,16}$/.test(classCode);
+
+  const create = async () => {
+    if (!valid) return;
+    const p: Profile = {
+      id: uuid(),
+      nickname: nickname.trim().slice(0, 24),
+      classCode,
+      lang,
+      wpm: DEFAULT_WPM,
+      wpmN: 0,
+      share: true,
+      createdAt: Date.now(),
+    };
+    await db.profiles.add(p);
+    localStorage.setItem('samjho.lastClass', classCode);
+    onPick(p.id);
+  };
+
+  return (
+    <div className="mx-auto min-h-dvh max-w-md px-5 py-10">
+      <div className="text-4xl">🌱</div>
+      <h1 className="mt-2 text-3xl font-extrabold text-leaf-800">Samjho</h1>
+      <p className="mt-1 text-stone-600">{t('appTagline', lang)}</p>
+
+      {existing.length > 0 && (
+        <Card className="mt-6">
+          <p className="mb-2 text-sm font-semibold text-stone-600">{t('switchReader', lang)}</p>
+          <div className="grid gap-2">
+            {existing.map((p) => (
+              <Button key={p.id} variant="ghost" onClick={() => onPick(p.id)}>
+                {p.nickname}
+              </Button>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      <div className="mt-6 space-y-5">
+        <div className="flex gap-2">
+          {(['en', 'hi'] as Lang[]).map((l) => (
+            <Button key={l} variant={lang === l ? 'primary' : 'ghost'} className="flex-1" onClick={() => setLang(l)}>
+              {l === 'en' ? 'English' : 'हिंदी'}
+            </Button>
+          ))}
+        </div>
+        <label className="block">
+          <span className="font-semibold">{t('yourName', lang)}</span>
+          <input
+            className="mt-1 block min-h-12 w-full rounded-xl border border-stone-300 bg-white px-4 text-lg"
+            value={nickname}
+            maxLength={24}
+            autoComplete="off"
+            onChange={(e) => setNickname(e.target.value)}
+          />
+          <span className="text-sm text-stone-500">{t('nicknameHint', lang)}</span>
+        </label>
+        <label className="block">
+          <span className="font-semibold">{t('classCode', lang)}</span>
+          <input
+            className="mt-1 block min-h-12 w-full rounded-xl border border-stone-300 bg-white px-4 text-lg uppercase tracking-wider"
+            value={classCode}
+            maxLength={16}
+            autoComplete="off"
+            onChange={(e) => setClassCode(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''))}
+          />
+        </label>
+        <Button className="w-full text-lg" disabled={!valid} onClick={create}>
+          {t('start', lang)} →
+        </Button>
+        {onCancel && (
+          <Button variant="ghost" className="w-full" onClick={onCancel}>
+            {t('close', lang)}
+          </Button>
+        )}
+      </div>
+      <a className="mt-10 block text-center text-sm text-stone-500 underline" href="#/teacher">
+        I’m a teacher
+      </a>
+    </div>
+  );
+}
+
+function Privacy({ profile, onClose, onForgotten }: { profile: Profile; onClose: () => void; onForgotten: () => void }) {
+  const counts = useLive(
+    async () => ({
+      events: await db.events.where('profileId').equals(profile.id).count(),
+      progress: await db.progress.where('profileId').equals(profile.id).count(),
+    }),
+    [profile.id],
+    { events: 0, progress: 0 },
+  );
+  const [confirm, setConfirm] = useState(false);
+  const hi = profile.lang === 'hi';
+
+  return (
+    <Sheet>
+      <h3 className="text-xl font-bold">🔒 {t('privacy', profile.lang)}</h3>
+      <div className="mt-3 space-y-3 text-[15px]">
+        <div className="rounded-xl bg-leaf-50 p-3">
+          <p className="font-semibold">{hi ? 'सिर्फ़ इस फ़ोन पर रहता है' : 'Stays only on this phone'}</p>
+          <ul className="mt-1 list-disc pl-5 text-stone-700">
+            <li>{hi ? `तुमने कैसे पढ़ा, उसकी बारीक जानकारी (${counts.events} बातें, 14 दिन बाद अपने-आप मिट जाती हैं)` : `Second-by-second reading details (${counts.events} events, deleted automatically after 14 days)`}</li>
+            <li>{hi ? 'वह छोटा मॉडल जो तुम्हें समझना सीखता है' : 'The small model that learns how you read'}</li>
+            <li>{hi ? 'तुम्हारी पढ़ने की रफ़्तार' : 'Your reading speed'}</li>
+          </ul>
+        </div>
+        <div className="rounded-xl bg-stone-100 p-3">
+          <p className="font-semibold">{hi ? 'टीचर को भेजा जाता है (अगर चालू हो)' : 'Sent to your teacher (if switched on)'}</p>
+          <ul className="mt-1 list-disc pl-5 text-stone-700">
+            <li>{hi ? `तुम्हारा छोटा नाम "${profile.nickname}" और कक्षा कोड ${profile.classCode}` : `Your nickname “${profile.nickname}” and class code ${profile.classCode}`}</li>
+            <li>{hi ? `हर भाग का एक छोटा सार (${counts.progress} भाग): कितना समय (मोटा-मोटा), मदद ली या नहीं, क्या मदद काम आई` : `A short summary per part (${counts.progress} parts): rough time (<1, 1–3, >3 min), whether help was used, what helped`}</li>
+          </ul>
+          <p className="mt-2 text-sm text-stone-600">
+            {hi
+              ? 'तुम्हारा नाम या लिखी बातें कभी किसी AI कंपनी को नहीं भेजी जातीं।'
+              : 'Your name and anything you type are never sent to an AI company.'}
+          </p>
+        </div>
+        <label className="flex min-h-12 items-center justify-between rounded-xl border border-stone-300 px-4">
+          <span>{hi ? 'टीचर को सार भेजो' : 'Share summaries with my teacher'}</span>
+          <input
+            type="checkbox"
+            className="h-5 w-5 accent-leaf-700"
+            checked={profile.share}
+            onChange={async (e) => {
+              await db.profiles.update(profile.id, { share: e.target.checked });
+              if (!e.target.checked) await db.outbox.where('profileId').equals(profile.id).delete();
+            }}
+          />
+        </label>
+        {!confirm ? (
+          <Button variant="danger" className="w-full" onClick={() => setConfirm(true)}>
+            {hi ? 'इस फ़ोन से मुझे भूल जाओ' : 'Forget me on this phone'}
+          </Button>
+        ) : (
+          <div className="rounded-xl border border-red-200 bg-red-50 p-3">
+            <p>{hi ? `"${profile.nickname}" की सारी जानकारी इस फ़ोन से मिट जाएगी। पक्का?` : `This deletes everything about “${profile.nickname}” from this phone. Sure?`}</p>
+            <div className="mt-2 flex gap-2">
+              <Button variant="ghost" className="flex-1" onClick={() => setConfirm(false)}>
+                {hi ? 'नहीं' : 'No'}
+              </Button>
+              <Button
+                variant="danger"
+                className="flex-1"
+                onClick={async () => {
+                  await forgetProfile(profile.id);
+                  onForgotten();
+                }}
+              >
+                {hi ? 'हाँ, मिटाओ' : 'Yes, delete'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+      <Button className="mt-4 w-full" variant="ghost" onClick={onClose}>
+        {t('close', profile.lang)}
+      </Button>
+    </Sheet>
+  );
+}
