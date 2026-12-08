@@ -1,17 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Chapter, Chip, L, LadderStep, Para, Question, ReviewMap, TriggerKind } from '../types';
 import { db, getBestHelp, getMeta, getModel, getReviewMap, logEvent, progressKey, setMeta, today, type ModelRow, type Profile, type ProgressRow } from '../db';
 import type { BestHelp } from '../aggregate';
 import { ActiveTimer, wordCount } from '../engine/tracker';
 import { THRESHOLD, score, toVector, update, type VisitFeatures } from '../engine/model';
+import { classifySelection } from '../engine/dictionary';
 import { queueProgress } from '../sync';
 import { t, tl } from '../i18n';
 import { useLive, useSpeech, canSpeak } from '../hooks';
 import { Sheet, Button, Badge } from './ui';
 import { WhyPanel, type TriggerInfo } from './WhyPanel';
 import { useMistakes } from './Mistake';
+import { LookupSheet, SelectionBar } from './WordSelector';
 
-type Mode = 'read' | 'pause' | 'words' | 'qc' | 'ladder' | 'brave' | 'done' | 'why';
+type Mode = 'read' | 'pause' | 'words' | 'qc' | 'ladder' | 'brave' | 'done' | 'why' | 'lookup';
 
 /** demo: fixed 6 s per part for presenting. book: the child reads the printed textbook; the phone shows only cues. */
 export type Settings = { demo: boolean; book: boolean };
@@ -27,6 +29,7 @@ export function Reader({ profile, chapter, settings, onMistakes }: { profile: Pr
   const [whyReturn, setWhyReturn] = useState<Mode>('pause');
   const [tick, setTick] = useState(0);
   const [trigger, setTrigger] = useState<TriggerInfo | null>(null);
+  const [lookupQuery, setLookupQuery] = useState<string | null>(null);
   const [model, setModel] = useState<ModelRow | null>(null);
   const [showText, setShowText] = useState(false);
   const review = useLive(() => getReviewMap(chapter.id), [chapter.id], {} as ReviewMap);
@@ -37,6 +40,9 @@ export function Reader({ profile, chapter, settings, onMistakes }: { profile: Pr
     [] as ProgressRow[],
   );
   const posKey = `pos:${profile.id}:${chapter.id}`;
+  const titleRef = useRef<HTMLHeadingElement | null>(null);
+  const textRef = useRef<HTMLParagraphElement | null>(null);
+  const selectionRefs = useMemo(() => [titleRef, textRef], []);
   const speech = useSpeech();
   const mistakes = useMistakes(profile, chapter);
 
@@ -137,6 +143,7 @@ export function Reader({ profile, chapter, settings, onMistakes }: { profile: Pr
     sessionVisits.current.set(para.id, (sessionVisits.current.get(para.id) ?? 0) + 1);
     triggeredThisVisit.current = false;
     setTrigger(null);
+    setLookupQuery(null);
     setMode('read');
     speech.stop();
     window.scrollTo(0, 0);
@@ -319,7 +326,9 @@ export function Reader({ profile, chapter, settings, onMistakes }: { profile: Pr
         {settings.demo && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">demo timing</span>}
         {settings.book && !para.work && <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-sky-800">📗 {t('bookMode', lang)}</span>}
       </p>
-      <h2 className="mt-1 text-2xl font-bold leading-snug text-stone-900">{tl(para.title, lang)}</h2>
+      <h2 ref={titleRef} className="mt-1 select-text text-2xl font-bold leading-snug text-stone-900">
+        {tl(para.title, lang)}
+      </h2>
 
       <div className="mt-3 flex gap-2">
         {canSpeak && !bookMode && (
@@ -364,8 +373,34 @@ export function Reader({ profile, chapter, settings, onMistakes }: { profile: Pr
           </button>
         </div>
       ) : (
-        <p className="reading mt-5 text-stone-900">{text}</p>
+        <>
+          <p className="mt-2 text-xs text-stone-500">{t('selectTip', lang)}</p>
+          <p ref={textRef} className="reading mt-3 select-text text-stone-900">
+            {text}
+          </p>
+        </>
       )}
+      {speech.error && <p className="mt-1.5 text-xs text-amber-800">{t('ttsUnavailable', lang)}</p>}
+
+      <SelectionBar
+        containerRefs={selectionRefs}
+        para={para}
+        chapter={chapter}
+        lang={lang}
+        enabled={mode === 'read'}
+        onExplain={(query) => {
+          timer.current.pause();
+          speech.stop();
+          setLookupQuery(query);
+          setMode('lookup');
+          void logEvent({
+            profileId: profile.id,
+            type: 'word_lookup',
+            paraId: para.id,
+            data: { query, kind: classifySelection(query) },
+          });
+        }}
+      />
 
       {mistakes.fresh.length > 0 && onMistakes && (
         <button className="mt-4 w-full rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-left font-semibold text-amber-900" onClick={onMistakes}>
@@ -432,7 +467,11 @@ export function Reader({ profile, chapter, settings, onMistakes }: { profile: Pr
                 <div className="text-lg font-semibold">
                   {w.term} · <span className="text-leaf-800">{w.termHi}</span>
                   {canSpeak && (
-                    <button className="ml-2 text-base" aria-label={t('listen', lang)} onClick={() => speech.speak(`${w.term}. ${w.meaning.en}`, 'en')}>
+                    <button
+                      className="ml-2 text-base"
+                      aria-label={t('listen', lang)}
+                      onClick={() => speech.speak(lang === 'hi' ? `${w.termHi}. ${w.meaning.hi}` : `${w.term}. ${w.meaning.en}`, lang)}
+                    >
                       🔊
                     </button>
                   )}
@@ -449,6 +488,34 @@ export function Reader({ profile, chapter, settings, onMistakes }: { profile: Pr
             </Button>
           </div>
         </Sheet>
+      )}
+
+      {mode === 'lookup' && lookupQuery && (
+        <LookupSheet
+          query={lookupQuery}
+          para={para}
+          chapter={chapter}
+          lang={lang}
+          onSelectQuery={(nextQuery) => {
+            setLookupQuery(nextQuery);
+            void logEvent({
+              profileId: profile.id,
+              type: 'word_lookup',
+              paraId: para.id,
+              data: { query: nextQuery, kind: classifySelection(nextQuery) },
+            });
+          }}
+          onClose={() => {
+            setLookupQuery(null);
+            resume();
+          }}
+          onStillConfused={() => {
+            setLookupQuery(null);
+            bumpRecent('hints');
+            void patchProgress(para, () => ({ chip: 'word' }));
+            setMode(qcs.length ? 'qc' : 'ladder');
+          }}
+        />
       )}
 
       {mode === 'qc' &&

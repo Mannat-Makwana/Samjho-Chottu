@@ -82,3 +82,24 @@ export type ParaStat = {
 };
 
 export type StudentRow = { id: string; classCode: string; nickname: string; simulated?: boolean };
+
+export type LookupKind = 'word' | 'phrase' | 'sentence';
+export type LookupSource = 'glossary' | 'dictionary' | 'ai' | 'web-dict' | 'offline-helper';
+
+export type LookupKeyWord = {
+  term: string;
+  termHi?: string;
+  meaning: L;
+};
+
+export type LookupResult = {
+  query: string;
+  headword: string;
+  altTerm?: string;
+  partOfSpeech?: string;
+  kind: LookupKind;
+  meaning: L;
+  example?: L;
+  keyWords?: LookupKeyWord[];
+  source: LookupSource;
+};

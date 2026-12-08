@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { Chip, LadderStep, Lang, ParaStat, ReviewMap, TriggerKind } from './types';
+import type { Chip, LadderStep, Lang, LookupResult, ParaStat, ReviewMap, TriggerKind } from './types';
 import type { BestHelp } from './aggregate';
 import { PRIOR, type Weights } from './engine/model';
 
@@ -50,6 +50,7 @@ export type ProgressRow = {
 
 export type OutboxRow = { id: string; profileId: string; payload: ParaStat; attempts: number; nextTryAt: number };
 export type MetaRow = { key: string; value: unknown };
+export type LookupRow = { key: string; result: LookupResult; updatedAt: number };
 
 export const db = new Dexie('samjho') as Dexie & {
   profiles: EntityTable<Profile, 'id'>;
@@ -58,6 +59,7 @@ export const db = new Dexie('samjho') as Dexie & {
   progress: EntityTable<ProgressRow, 'key'>;
   outbox: EntityTable<OutboxRow, 'id'>;
   meta: EntityTable<MetaRow, 'key'>;
+  lookups: EntityTable<LookupRow, 'key'>;
 };
 
 db.version(1).stores({
@@ -89,6 +91,9 @@ db.version(2)
 
 export const progressKey = (profileId: string, chapterId: string, paraId: string) => `${profileId}:${chapterId}:${paraId}`;
 
+// v3: offline cache of word/sentence meanings looked up while reading (shared by all profiles on this phone).
+db.version(3).stores({ lookups: 'key, updatedAt' });
+
 export const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD in local time
 
 export const DEFAULT_WPM = 80; // preset for Grade 7 second-language readers. Simulated, not measured.
@@ -115,7 +120,26 @@ export const setMeta = (key: string, value: unknown) => db.meta.put({ key, value
 export const getReviewMap = (chapterId: string) => getMeta<ReviewMap>(`review:${chapterId}`, {});
 export const getBestHelp = (chapterId: string, classCode: string) => getMeta<BestHelp>(`best:${chapterId}:${classCode}`, {});
 
+export async function getCachedLookup(key: string): Promise<LookupResult | null> {
+  try {
+    const row = await db.lookups.get(key);
+    return row ? row.result : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function putCachedLookup(key: string, result: LookupResult): Promise<void> {
+  try {
+    await db.lookups.put({ key, result, updatedAt: Date.now() });
+  } catch {
+    // Ignore storage quota errors cleanly
+  }
+}
+
 export async function forgetProfile(profileId: string) {
+  // Looked-up meanings are cached per phone, not per child; clear them too so nothing hints at what was looked up.
+  await db.lookups.clear();
   await db.transaction('rw', [db.profiles, db.events, db.models, db.progress, db.outbox], async () => {
     await db.profiles.delete(profileId);
     await db.events.where('profileId').equals(profileId).delete();

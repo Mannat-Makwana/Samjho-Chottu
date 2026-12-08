@@ -435,8 +435,8 @@ function Privacy({ profile, onClose, onForgotten }: { profile: Profile; onClose:
           </ul>
           <p className="mt-2 text-sm text-stone-600">
             {hi
-              ? 'तुम्हारा नाम या लिखी बातें कभी किसी AI कंपनी को नहीं भेजी जातीं।'
-              : 'Your name and anything you type are never sent to an AI company.'}
+              ? 'तुम्हारा नाम या लिखी बातें कभी किसी AI कंपनी को नहीं भेजी जातीं। किसी वाक्य का अर्थ पूछने पर सिर्फ़ पाठ का वह वाक्य भेजा जाता है।'
+              : 'Your name and anything you type are never sent to an AI company. When you ask what a sentence means, only that sentence from the lesson is sent.'}
           </p>
         </div>
         <label className="flex min-h-12 items-center justify-between rounded-xl border border-stone-300 px-4">
