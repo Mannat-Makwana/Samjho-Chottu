@@ -81,6 +81,63 @@ export const chapter: Chapter = {
       },
     },
   },
+  mistakes: [
+    {
+      id: 's1',
+      after: 'p3',
+      title: { en: 'Riya’s notes: what a plant needs', hi: 'रिया के नोट्स: पौधे को क्या चाहिए' },
+      lines: [
+        { en: 'Plants make their own food. They are autotrophs.', hi: 'पौधे अपना भोजन खुद बनाते हैं। वे स्वपोषी हैं।' },
+        { en: 'The roots take in water and minerals from the soil.', hi: 'जड़ें मिट्टी से पानी और खनिज लेती हैं।' },
+        { en: 'So the soil gives the plant its ready-made food.', hi: 'इसलिए मिट्टी पौधे को बना-बनाया भोजन देती है।' },
+        { en: 'Thin tubes in the stem carry the water up to the leaves.', hi: 'तने की पतली नलियाँ पानी को ऊपर पत्तियों तक ले जाती हैं।' },
+      ],
+      wrong: 2,
+      fixed: { en: 'The soil gives only water and minerals. The plant makes its food itself.', hi: 'मिट्टी सिर्फ़ पानी और खनिज देती है। भोजन पौधा खुद बनाता है।' },
+      mis: 'M_SOIL',
+      explain: {
+        en: 'Line 3 is wrong. Water and minerals are raw materials, like flour for roti. The food itself is made in the leaves.',
+        hi: 'पंक्ति 3 गलत है। पानी और खनिज कच्चा माल हैं, जैसे रोटी के लिए आटा। भोजन तो पत्तियों में बनता है।',
+      },
+    },
+    {
+      id: 's2',
+      after: 'p6',
+      title: { en: 'Arjun explains photosynthesis', hi: 'अर्जुन प्रकाश संश्लेषण समझाता है' },
+      lines: [
+        { en: 'Leaves have a green pigment, chlorophyll, that catches sunlight.', hi: 'पत्तियों में एक हरा पदार्थ, क्लोरोफिल, होता है जो धूप पकड़ता है।' },
+        { en: 'Tiny pores called stomata let air in and out of the leaf.', hi: 'स्टोमेटा नाम के छोटे छिद्र हवा को पत्ती के अंदर-बाहर जाने देते हैं।' },
+        { en: 'To make food, the leaf takes in oxygen from the air.', hi: 'भोजन बनाने के लिए पत्ती हवा से ऑक्सीजन लेती है।' },
+        { en: 'Using sunlight, the leaf joins water and carbon dioxide to make glucose.', hi: 'धूप की मदद से पत्ती पानी और कार्बन डाइऑक्साइड को जोड़कर ग्लूकोज़ बनाती है।' },
+        { en: 'Oxygen is given out into the air.', hi: 'ऑक्सीजन हवा में छोड़ दी जाती है।' },
+      ],
+      wrong: 2,
+      fixed: { en: 'To make food, the leaf takes in carbon dioxide from the air.', hi: 'भोजन बनाने के लिए पत्ती हवा से कार्बन डाइऑक्साइड लेती है।' },
+      mis: 'M_CO2_OUT',
+      explain: {
+        en: 'Line 3 is wrong. Arjun even says it himself in line 4: the leaf uses carbon dioxide. Oxygen is what comes out.',
+        hi: 'पंक्ति 3 गलत है। अर्जुन खुद पंक्ति 4 में कहता है: पत्ती कार्बन डाइऑक्साइड इस्तेमाल करती है। ऑक्सीजन तो बाहर निकलती है।',
+      },
+    },
+    {
+      id: 's3',
+      after: 'p10',
+      title: { en: 'Meena’s chapter summary', hi: 'मीना का अध्याय-सार' },
+      lines: [
+        { en: 'Plants make glucose in their leaves and store the extra as starch.', hi: 'पौधे पत्तियों में ग्लूकोज़ बनाते हैं और बचा हुआ मंड के रूप में जमा करते हैं।' },
+        { en: 'Leaves that are not green, like red ones, cannot make any food.', hi: 'जो पत्तियाँ हरी नहीं हैं, जैसे लाल पत्तियाँ, वे बिल्कुल भोजन नहीं बना सकतीं।' },
+        { en: 'Animals eat plants, or eat animals that ate plants.', hi: 'जानवर पौधे खाते हैं, या उन जानवरों को खाते हैं जिन्होंने पौधे खाए।' },
+        { en: 'So the food on your plate began as sunlight caught by a green plant.', hi: 'इसलिए तुम्हारी थाली का भोजन हरे पौधे द्वारा पकड़ी गई धूप से शुरू हुआ।' },
+      ],
+      wrong: 1,
+      fixed: { en: 'Red or purple leaves also have chlorophyll, hidden by other colours, so they make food too.', hi: 'लाल या बैंगनी पत्तियों में भी क्लोरोफिल होता है, जो दूसरे रंगों से छिप जाता है, इसलिए वे भी भोजन बनाती हैं।' },
+      mis: 'M_NONGREEN',
+      explain: {
+        en: 'Line 2 is wrong. Lal saag and croton have chlorophyll too; red colour just hides the green.',
+        hi: 'पंक्ति 2 गलत है। लाल साग और क्रोटन में भी क्लोरोफिल होता है; लाल रंग बस हरे को छिपा देता है।',
+      },
+    },
+  ],
   paras: [
     {
       id: 'p1',

@@ -9,6 +9,7 @@ import { t, tl } from '../i18n';
 import { useLive, useSpeech, canSpeak } from '../hooks';
 import { Sheet, Button, Badge } from './ui';
 import { WhyPanel, type TriggerInfo } from './WhyPanel';
+import { useMistakes } from './Mistake';
 
 type Mode = 'read' | 'pause' | 'words' | 'qc' | 'ladder' | 'brave' | 'done' | 'why';
 
@@ -18,7 +19,7 @@ const DEMO_EXPECTED_MS = 6_000;
 /** Extra time a maths step needs on top of its words: reading and following the working. Preset, not measured. */
 const MATH_STEP_MS = 8_000;
 
-export function Reader({ profile, chapter, settings }: { profile: Profile; chapter: Chapter; settings: Settings }) {
+export function Reader({ profile, chapter, settings, onMistakes }: { profile: Profile; chapter: Chapter; settings: Settings; onMistakes?: () => void }) {
   const lang = profile.lang;
   const [idx, setIdx] = useState<number | null>(null);
   const [mode, setMode] = useState<Mode>('read');
@@ -35,6 +36,7 @@ export function Reader({ profile, chapter, settings }: { profile: Profile; chapt
   );
   const posKey = `pos:${profile.id}:${chapter.id}`;
   const speech = useSpeech();
+  const mistakes = useMistakes(profile, chapter);
 
   const timer = useRef<ActiveTimer>(null as unknown as ActiveTimer);
   if (!timer.current) timer.current = new ActiveTimer(() => setTick((n) => n + 1));
@@ -275,7 +277,12 @@ export function Reader({ profile, chapter, settings }: { profile: Profile; chapt
         <p className="mt-6 text-lg">
           {t('braveCount', lang)}: <b>{brave}</b>
         </p>
-        <Button className="mt-8" onClick={() => setIdx(0)}>
+        {mistakes.items.length > 0 && onMistakes && (
+          <Button className="mt-8 w-full" variant="soft" onClick={onMistakes}>
+            {t('spotTitle', lang)}
+          </Button>
+        )}
+        <Button className="mt-3 w-full" variant={mistakes.items.length ? 'ghost' : 'primary'} onClick={() => setIdx(0)}>
           {t('readAgainChapter', lang)}
         </Button>
       </div>
@@ -330,6 +337,12 @@ export function Reader({ profile, chapter, settings }: { profile: Profile; chapt
       {para.problem && para.work && <Working problem={para.problem} work={para.work} lang={lang} />}
 
       <p className="reading mt-5 text-stone-900">{text}</p>
+
+      {mistakes.fresh.length > 0 && onMistakes && (
+        <button className="mt-4 w-full rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-left font-semibold text-amber-900" onClick={onMistakes}>
+          🕵️ {t('spotReady', lang)} →
+        </button>
+      )}
 
       {/* bottom bar */}
       <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-stone-200 bg-cream/95 backdrop-blur">

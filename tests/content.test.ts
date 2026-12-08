@@ -48,6 +48,25 @@ for (const c of both) {
   });
 }
 
+for (const c of both) {
+  test(`${c.id}: every "spot the mistake" item is well-formed`, () => {
+    const ms = c.mistakes ?? [];
+    assert.ok(ms.length >= 3, 'at least 3 mistakes per chapter');
+    assert.equal(new Set(ms.map((m) => m.id)).size, ms.length, 'unique ids');
+    for (const m of ms) {
+      const where = `${c.id}/${m.id}`;
+      filled(m.title, `${where} title`);
+      filled(m.explain, `${where} explain`);
+      assert.ok(c.paras.some((p) => p.id === m.after), `${where}: unlocks after a real part`);
+      assert.ok(m.wrong >= 0 && m.wrong < m.lines.length, `${where}: wrong line index in range`);
+      assert.ok(c.misconceptions[m.mis], `${where}: unknown misconception ${m.mis}`);
+      for (const l of [...m.lines, m.fixed]) if (typeof l !== 'string') filled(l, `${where} line`);
+      const text = (l: string | L) => (typeof l === 'string' ? l : l.en);
+      assert.notEqual(text(m.fixed), text(m.lines[m.wrong]), `${where}: the fix must differ from the mistake`);
+    }
+  });
+}
+
 test('maths: every step is a worked-example step', () => {
   assert.ok(maths.paras.every((p) => p.work && p.problem));
 });

@@ -68,6 +68,52 @@ export const chapter: Chapter = {
       },
     },
   },
+  mistakes: [
+    {
+      id: 'e1',
+      after: 'p4',
+      title: { en: 'Ravi solved 2x + 6 = 14', hi: 'रवि ने 2x + 6 = 14 हल किया' },
+      lines: ['2x + 6 = 14', '2x + 6 − 6 = 14', '2x = 14', 'x = 7'],
+      wrong: 1,
+      fixed: '2x + 6 − 6 = 14 − 6',
+      mis: 'M_ONE_SIDE',
+      explain: {
+        en: 'Line 2 is wrong: Ravi took 6 away from the left side only. Take 6 from both sides: 2x = 8, so x = 4. Check: 2 × 4 + 6 = 14 ✓',
+        hi: 'पंक्ति 2 गलत है: रवि ने 6 सिर्फ़ बाएँ पक्ष से घटाया। दोनों पक्षों से 6 घटाओ: 2x = 8, तो x = 4। जाँच: 2 × 4 + 6 = 14 ✓',
+      },
+    },
+    {
+      id: 'e2',
+      after: 'p7',
+      title: { en: 'Pooja solved x/5 + 1 = 4', hi: 'पूजा ने x/5 + 1 = 4 हल किया' },
+      lines: ['x/5 + 1 = 4', 'x/5 = 3', 'x = 3 ÷ 5', 'x = 0.6'],
+      wrong: 2,
+      fixed: 'x = 3 × 5',
+      mis: 'M_OPPOSITE',
+      explain: {
+        en: 'Line 3 is wrong: to undo "divide by 5", multiply by 5. So x = 15. Check: 15 ÷ 5 + 1 = 4 ✓',
+        hi: 'पंक्ति 3 गलत है: "5 से भाग" उलटने के लिए 5 से गुणा करो। तो x = 15। जाँच: 15 ÷ 5 + 1 = 4 ✓',
+      },
+    },
+    {
+      id: 'e3',
+      after: 'p10',
+      title: { en: 'Imran’s word problem', hi: 'इमरान का शब्द-सवाल' },
+      lines: [
+        { en: 'Story: Asha spent ₹15 and has ₹40 left. How much did she have?', hi: 'कहानी: आशा ने ₹15 खर्च किए और ₹40 बचे। उसके पास कितने थे?' },
+        { en: 'Let x = money at first', hi: 'मान लो x = शुरू के पैसे' },
+        'x + 15 = 40',
+        'x = 25',
+      ],
+      wrong: 2,
+      fixed: 'x − 15 = 40',
+      mis: 'M_WORDS_SIGN',
+      explain: {
+        en: 'Line 3 is wrong: "spent" means the money went down, so it is − 15. Then x = 40 + 15 = 55. Asha had ₹55 at first.',
+        hi: 'पंक्ति 3 गलत है: "खर्च किए" मतलब पैसे कम हुए, इसलिए − 15। फिर x = 40 + 15 = 55। शुरू में आशा के पास ₹55 थे।',
+      },
+    },
+  ],
   paras: [
     // ---------------- Example 1: 3x + 5 = 20
     {

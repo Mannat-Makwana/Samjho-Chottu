@@ -8,6 +8,7 @@ import { t, tl } from './i18n';
 import { Reader, type Settings } from './components/Reader';
 import { Button, Card, Sheet } from './components/ui';
 import { WhyPanel } from './components/WhyPanel';
+import { MistakeHunt } from './components/Mistake';
 
 const Teacher = lazy(() => import('./teacher/Teacher'));
 
@@ -64,7 +65,7 @@ function StudentApp() {
   const [activeId, setActiveId] = useState<string | null>(() => localStorage.getItem(ACTIVE_KEY));
   const profiles = useLive(() => db.profiles.toArray(), [], null as Profile[] | null);
   const [settings, setSettings] = useState<Settings>(() => ({ demo: localStorage.getItem(DEMO_KEY) === '1' }));
-  const [panel, setPanel] = useState<null | 'menu' | 'privacy' | 'model' | 'add' | 'chapters'>(null);
+  const [panel, setPanel] = useState<null | 'menu' | 'privacy' | 'model' | 'add' | 'chapters' | 'mistakes'>(null);
   const [chapterId, setChapterId] = useState(initialChapter);
   const [scale, setScale] = useState(() => Number(localStorage.getItem(SCALE_KEY)) || 1);
   const chapter = chapters[chapterId];
@@ -131,7 +132,7 @@ function StudentApp() {
         <OfflineBanner lang={lang} />
       </header>
 
-      <Reader key={`${profile.id}:${chapter.id}`} profile={profile} chapter={chapter} settings={settings} />
+      <Reader key={`${profile.id}:${chapter.id}`} profile={profile} chapter={chapter} settings={settings} onMistakes={() => setPanel('mistakes')} />
 
       {panel === 'menu' && (
         <Sheet>
@@ -152,6 +153,11 @@ function StudentApp() {
             <Button variant="ghost" onClick={() => setPanel('chapters')}>
               📚 {t('changeChapter', lang)}
             </Button>
+            {chapter.mistakes?.length ? (
+              <Button variant="ghost" onClick={() => setPanel('mistakes')}>
+                {t('spotTitle', lang)}
+              </Button>
+            ) : null}
             <div className="flex min-h-12 items-center justify-between gap-2 rounded-xl border border-stone-300 bg-white px-4">
               <span>{t('textSize', lang)}</span>
               <div className="flex gap-1">
@@ -202,6 +208,7 @@ function StudentApp() {
         </Sheet>
       )}
 
+      {panel === 'mistakes' && <MistakeHunt profile={profile} chapter={chapter} onClose={() => setPanel(null)} />}
       {panel === 'chapters' && <ChapterPicker profile={profile} current={chapter.id} onPick={pickChapter} onClose={() => setPanel(null)} />}
       {panel === 'model' && <ModelView profile={profile} demo={settings.demo} onClose={() => setPanel(null)} />}
       {panel === 'privacy' && <Privacy profile={profile} onClose={() => setPanel(null)} onForgotten={() => choose(null)} />}

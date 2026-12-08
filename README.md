@@ -19,6 +19,7 @@ Built for BUILD 4 ALL 2026. Two Grade 7 chapters in English and Hindi: Science, 
 10. A **"What this phone knows about me"** card, a share-with-teacher switch and a one-tap **Forget me**.
 11. **Maths stuck-step finder.** Worked examples are revealed one step at a time, with the working shown line by line. The same detector times each step, so help lands on the exact step ("why did we divide both sides by 3?"). The wrong options in each quick check are linked to maths misconceptions such as "changes only one side".
 12. **Class-ranked help.** On each part, the help ladder starts with the step that most often cleared up confusion for this class (⭐ "Helped most classmates here"). This needs at least 3 resolutions, and only counts leave the server.
+13. **Spot the mistake 🕵️.** Another student's notes or working with one planted, stored mistake taken from a known misconception. The child taps the first line that goes wrong, and the answer is always revealed and explained. Three per chapter, each unlocking after the parts it covers. Results stay on the phone.
 
 **Teacher (`/#/teacher`, needs a passcode)**
 - Where the class paused, part by part: why students paused, quick-check results, common wrong ideas and what helped.

@@ -31,6 +31,23 @@ export type Chapter = {
   paras: Para[];
   /** id → teacher-facing label + gentle child-facing fix */
   misconceptions: Record<string, { label: string; fix: L }>;
+  /** "Spot the mistake" items: a worked solution or notes with one planted, stored mistake. */
+  mistakes?: Mistake[];
+};
+
+export type Mistake = {
+  id: string;
+  /** Unlocks once the child has finished this part. */
+  after: string;
+  title: L;
+  lines: (string | L)[];
+  /** Index of the line with the planted mistake. */
+  wrong: number;
+  /** The corrected version of that line. */
+  fixed: string | L;
+  /** The misconception the mistake comes from. */
+  mis: string;
+  explain: L;
 };
 
 export type ItemKind = 'hint' | 'simple' | 'example' | 'qc' | 'practice';

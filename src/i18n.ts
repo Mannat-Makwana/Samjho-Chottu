@@ -67,6 +67,14 @@ const S = {
   chapters: { en: 'Chapters', hi: 'अध्याय' },
   changeChapter: { en: 'Change chapter', hi: 'अध्याय बदलो' },
   done: { en: 'done', hi: 'पूरे' },
+  spotTitle: { en: 'Spot the mistake 🕵️', hi: 'गलती पकड़ो 🕵️' },
+  spotAbout: { en: 'Other students wrote these. In each one, something goes wrong. Can you find where?', hi: 'ये दूसरे बच्चों ने लिखे हैं। हर एक में कहीं कुछ गलत हो जाता है। क्या तुम ढूँढ सकते हो कहाँ?' },
+  spotIntro: { en: 'Tap the first line that goes wrong.', hi: 'वह पहली पंक्ति टैप करो जहाँ गलती होती है।' },
+  spotCaught: { en: 'You caught it! 🕵️ Sharp eyes.', hi: 'तुमने पकड़ लिया! 🕵️ बहुत तेज़ नज़र।' },
+  spotMissed: { en: 'Good try. It first goes wrong in line {n}.', hi: 'अच्छी कोशिश। गलती सबसे पहले पंक्ति {n} में होती है।' },
+  spotLocked: { en: 'Unlocks after part {n}', hi: 'भाग {n} के बाद खुलेगा' },
+  spotScore: { en: 'Caught {a} of {b} on the first try', hi: '{b} में से {a} पहली बार में पकड़ीं' },
+  spotReady: { en: 'A new “spot the mistake” is ready', hi: 'एक नया “गलती पकड़ो” तैयार है' },
 } satisfies Record<string, L>;
 
 export type StringKey = keyof typeof S;
