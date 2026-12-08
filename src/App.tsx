@@ -9,6 +9,7 @@ import { Reader, type Settings } from './components/Reader';
 import { Button, Card, Sheet } from './components/ui';
 import { WhyPanel } from './components/WhyPanel';
 import { MistakeHunt } from './components/Mistake';
+import { ProgressQr } from './components/ProgressQr';
 
 const Teacher = lazy(() => import('./teacher/Teacher'));
 
@@ -73,7 +74,7 @@ function StudentApp() {
   const [activeId, setActiveId] = useState<string | null>(() => localStorage.getItem(ACTIVE_KEY));
   const profiles = useLive(() => db.profiles.toArray(), [], null as Profile[] | null);
   const [settings, setSettings] = useState<Settings>(() => ({ demo: localStorage.getItem(DEMO_KEY) === '1', book: localStorage.getItem(BOOK_KEY) === '1' }));
-  const [panel, setPanel] = useState<null | 'menu' | 'privacy' | 'model' | 'add' | 'chapters' | 'mistakes'>(null);
+  const [panel, setPanel] = useState<null | 'menu' | 'privacy' | 'model' | 'add' | 'chapters' | 'mistakes' | 'qr'>(null);
   const [chapterId, setChapterId] = useState(initialChapter);
   const [scale, setScale] = useState(() => Number(localStorage.getItem(SCALE_KEY)) || 1);
   const chapter = chapters[chapterId];
@@ -161,6 +162,9 @@ function StudentApp() {
             <Button variant="ghost" onClick={() => setPanel('chapters')}>
               📚 {t('changeChapter', lang)}
             </Button>
+            <Button variant="ghost" onClick={() => setPanel('qr')}>
+              📱 {t('qrTitle', lang)}
+            </Button>
             {chapter.mistakes?.length ? (
               <Button variant="ghost" onClick={() => setPanel('mistakes')}>
                 {t('spotTitle', lang)}
@@ -231,6 +235,7 @@ function StudentApp() {
         </Sheet>
       )}
 
+      {panel === 'qr' && <ProgressQr profile={profile} onClose={() => setPanel(null)} />}
       {panel === 'mistakes' && <MistakeHunt profile={profile} chapter={chapter} onClose={() => setPanel(null)} />}
       {panel === 'chapters' && <ChapterPicker profile={profile} current={chapter.id} onPick={pickChapter} onClose={() => setPanel(null)} />}
       {panel === 'model' && <ModelView profile={profile} demo={settings.demo} onClose={() => setPanel(null)} />}

@@ -3,6 +3,7 @@ import type { Chapter, ItemKind, L, ParaStat, ReviewMap, StudentRow } from '../t
 import { ITEM_KINDS } from '../types';
 import { aggregate, HELP_LABEL, pilotMeasures, type ParaAgg } from '../aggregate';
 import { Button, Card } from '../components/ui';
+import { ScanView } from './Scan';
 
 type Auth = { code: string; key: string };
 type ClassData = { students: StudentRow[]; stats: ParaStat[]; store: string; ephemeral: boolean };
@@ -30,7 +31,7 @@ export default function Teacher({ chapters }: { chapters: Chapter[] }) {
     const s = sessionStorage.getItem(AUTH_KEY);
     return s ? (JSON.parse(s) as Auth) : null;
   });
-  const [tab, setTab] = useState<'class' | 'review' | 'share'>('class');
+  const [tab, setTab] = useState<'class' | 'review' | 'scan' | 'share'>('class');
 
   if (!auth)
     return (
@@ -68,9 +69,9 @@ export default function Teacher({ chapters }: { chapters: Chapter[] }) {
             </div>
           </div>
           <nav className="flex gap-1 rounded-xl bg-stone-100 p-1 text-sm">
-            {(['class', 'review', 'share'] as const).map((k) => (
+            {(['class', 'review', 'scan', 'share'] as const).map((k) => (
               <button key={k} onClick={() => setTab(k)} className={`rounded-lg px-3 py-1.5 font-semibold ${tab === k ? 'bg-white shadow-sm' : 'text-stone-600'}`}>
-                {k === 'class' ? 'Class' : k === 'review' ? 'Review help' : 'Share'}
+                {k === 'class' ? 'Class' : k === 'review' ? 'Review help' : k === 'scan' ? 'Scan QR' : 'Share'}
               </button>
             ))}
           </nav>
@@ -91,6 +92,7 @@ export default function Teacher({ chapters }: { chapters: Chapter[] }) {
       <main className="mx-auto max-w-5xl p-4">
         {tab === 'class' && <ClassView key={chapter.id} auth={auth} chapter={chapter} />}
         {tab === 'review' && <ReviewView key={chapter.id} auth={auth} chapter={chapter} />}
+        {tab === 'scan' && <ScanView classCode={auth.code} />}
         {tab === 'share' && <ShareView code={auth.code} chapter={chapter} />}
       </main>
     </div>

@@ -21,6 +21,7 @@ Built for BUILD 4 ALL 2026. Two Grade 7 chapters in English and Hindi: Science, 
 12. **Class-ranked help.** On each part, the help ladder starts with the step that most often cleared up confusion for this class (⭐ "Helped most classmates here"). This needs at least 3 resolutions, and only counts leave the server.
 13. **Spot the mistake 🕵️.** Another student's notes or working with one planted, stored mistake taken from a known misconception. The child taps the first line that goes wrong, and the answer is always revealed and explained. Three per chapter, each unlocking after the parts it covers. Results stay on the phone.
 14. **Book mode 📗** (menu, Science). For children who study from the printed textbook: the phone hides the text and shows only the part's title, words to look for, and Done / Help. The detector times the gap between Done taps, and help works as usual. A "No book with you?" link shows the text. Honest limits: the app's parts are its own text, not NCERT's paragraphs, so the child finds the matching section by title and words; timing is rougher, and reading speed is not learned in book mode.
+15. **Progress QR 📱 (zero-data sync).** For a child whose phone has no internet: Menu → "Show progress to teacher" shows the same part summaries `/api/sync` would get, packed into one or more QR codes (≤600 characters each). The teacher's Scan QR tab reads them with the camera (the phone's built-in detector, or jsQR on older phones) and uploads them; if the teacher is offline too, scans wait on their phone. It respects the child's "share with my teacher" switch. Both QR libraries load only when opened, and are precached for offline use.
 
 **Teacher (`/#/teacher`, needs a passcode)**
 - Where the class paused, part by part: why students paused, quick-check results, common wrong ideas and what helped.
@@ -89,4 +90,4 @@ supabase/schema.sql     database tables
 
 ## Roadmap (cut for the hackathon)
 
-More chapters through an AI-draft → teacher-review pipeline, Progress QR sync with zero data, a book-companion mode for printed NCERT books, voice doubts, a parent summary, and an on-device language model.
+More chapters through an AI-draft → teacher-review pipeline, NCERT-matched paragraph numbers for book mode, voice doubts, a parent summary, and an on-device language model.

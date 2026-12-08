@@ -8,11 +8,10 @@ const BACKOFF_MS = [30_000, 120_000, 600_000];
 
 const bucket = (ms: number): ActiveBucket => (ms < 60_000 ? '<1m' : ms < 180_000 ? '1-3m' : '>3m');
 
-export async function queueProgress(p: ProgressRow, profile: Profile) {
-  if (!profile.share) return;
-  const id = `${profile.id}:${p.chapterId}:${p.paraId}:${p.day}`;
-  const payload: ParaStat = {
-    id,
+/** The daily summary of one part: the only thing about reading that ever leaves the phone (by sync or progress QR). */
+export function toStat(p: ProgressRow, profile: Profile): ParaStat {
+  return {
+    id: `${profile.id}:${p.chapterId}:${p.paraId}:${p.day}`,
     studentId: profile.id,
     classCode: profile.classCode,
     chapterId: p.chapterId,
@@ -27,6 +26,12 @@ export async function queueProgress(p: ProgressRow, profile: Profile) {
     mis: p.mis,
     resolvedBy: p.resolvedBy,
   };
+}
+
+export async function queueProgress(p: ProgressRow, profile: Profile) {
+  if (!profile.share) return;
+  const payload = toStat(p, profile);
+  const id = payload.id;
   // Same id ⇒ the newer summary replaces the queued one.
   await db.outbox.put({ id, profileId: profile.id, payload, attempts: 0, nextTryAt: 0 });
   void flush();
